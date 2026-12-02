@@ -153,6 +153,15 @@ export const HOME = {
   ),
   chatYou: l("Make a clean product photo of our handmade ceramic mug for the shop page.", "Làm giúp mình ảnh sản phẩm chiếc cốc gốm thủ công để đăng lên shop nhé."),
   chatAgent: l("On it — I asked Muse. Here's your photo.", "Có ngay — mình đã nhờ Muse. Ảnh của bạn đây."),
+  filmTitle: l("A 28-second film, made by Muse", "Phim 28 giây, Muse làm"),
+  filmBody: l(
+    "Every scene, voice and sound in this film came from Muse through Muse4AI: one starting picture, six scenes, then the titles and music added on top. The narration is in Vietnamese.",
+    "Mọi cảnh, giọng nói và âm thanh trong phim này đều đến từ Muse qua Muse4AI: một ảnh mở đầu, sáu cảnh, rồi chữ và nhạc ghép thêm.",
+  ),
+  filmNote: l(
+    "Research and learning project, non-commercial. Read Meta's terms before using Muse this way. Not affiliated with or sponsored by Meta.",
+    "Dự án nghiên cứu và học tập, phi thương mại. Hãy đọc điều khoản của Meta trước khi dùng Muse theo cách này. Không liên kết hay được Meta bảo trợ.",
+  ),
   benefits: [
     { title: l("Just ask", "Cứ nói là được"), body: l("Write like you'd message a colleague. Your assistant turns it into the right request for Muse.", "Viết như nhắn cho đồng nghiệp. Trợ lý tự biến nó thành yêu cầu đúng cho Muse.") },
     { title: l("It does the clicking", "Trợ lý bấm thay bạn"), body: l("Pictures, clips, answers from your documents — one after another, while you get on with your day.", "Ảnh, clip, câu trả lời từ tài liệu — làm lần lượt từng việc trong khi bạn làm việc khác.") },
