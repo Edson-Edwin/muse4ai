@@ -831,6 +831,29 @@ export const MEDIA: Media[] = [
     "generatedAt": "2026-11-03T01:00:00Z",
     "account": "test",
     "jobRef": "e1ec512f-bb9c-4198-be5c-a50d1d071162"
+  },
+  {
+    "id": "brand-film",
+    "kind": "video",
+    "url": "/__l5e/assets-v1/c77cf21b-5ef3-48c0-9041-b9e9a58ed0fe/brand-film.mp4",
+    "small": "/__l5e/assets-v1/b4dcd7a6-1eb7-4317-8a6d-9249b522ae9f/brand-film.poster-640.webp",
+    "w": 1248,
+    "h": 704,
+    "bytes": 3789342,
+    "poster": "/__l5e/assets-v1/341ee5a1-dd63-4323-8555-fe3bf3af5914/brand-film.poster.webp",
+    "posterBytes": 41128,
+    "durationS": 29,
+    "prompt": {
+      "en": "28-second 16:9 brand film for Muse4AI, six Muse scenes from one approved camera frame: (1) hook — this film was made 100% by Muse; (2) pain — typing, waiting, downloading one by one; (3) solution — one request to an AI agent, images/video/audio in batches; (4) how — agent asks, Muse4AI runs on your PC, files come back; (5) disclaimer — research and learning project, non-commercial, read Meta terms first, not affiliated with Meta; (6) call to action — visit muse4ai.andrewbabo.com. Vietnamese Southern male narration, on-screen Vietnamese text, no music in the Muse takes.",
+      "vi": "28-second 16:9 brand film for Muse4AI, six Muse scenes from one approved camera frame: (1) hook — this film was made 100% by Muse; (2) pain — typing, waiting, downloading one by one; (3) solution — one request to an AI agent, images/video/audio in batches; (4) how — agent asks, Muse4AI runs on your PC, files come back; (5) disclaimer — research and learning project, non-commercial, read Meta terms first, not affiliated with Meta; (6) call to action — visit muse4ai.andrewbabo.com. Vietnamese Southern male narration, on-screen Vietnamese text, no music in the Muse takes."
+    },
+    "alt": {
+      "en": "Muse4AI brand film: Andrew Babo speaking at a wooden desk with a microphone, metallic Vietnamese titles and three mascots — made by Muse",
+      "vi": "Phim giới thiệu Muse4AI: Andrew Babo nói trước bàn gỗ có micro, chữ tiếng Việt kim loại và ba mascot — Muse làm"
+    },
+    "generatedAt": "2026-12-02T04:41:00Z",
+    "account": "test",
+    "jobRef": "fc26f9a0-5e09-4d62-8f39-cf032654c45f"
   }
 ];
 
