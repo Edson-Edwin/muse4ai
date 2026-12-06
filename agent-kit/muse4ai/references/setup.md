@@ -45,6 +45,10 @@ These connect from the vendor's servers, so `127.0.0.1` does not work. The user 
 
 Muse4AI is its own OAuth 2.1 server (discovery, dynamic client registration, PKCE S256). Clients that support MCP OAuth — ChatGPT connectors, the Claude app, Claude Code, Codex (`codex mcp login muse4ai`), Cursor, VS Code — need only the `/mcp` address. The user approves on a Muse4AI consent page by typing the 6-digit code shown in the Muse4AI window; there is no account or password. Access tokens last 1 hour with rotating refresh tokens; the user can disconnect an app in Settings › API & agent › Connected apps.
 
+## Permissions
+
+Each key or connected app holds one permission, chosen by the user in Settings › API & agent: View status only, Create and cancel (needed to generate and to give tasks to employees), or Manage employees (create and edit employees, their files and accounts). If a call answers `insufficient_scope`, tell the user which permission it needs; see `employees.md`.
+
 ## Check the connection
 
 Call `muse_status`. Unauthorized means the key is missing or wrong; a connection error means Muse4AI is closed, the API server is off in Settings › API & agent, or the port differs.

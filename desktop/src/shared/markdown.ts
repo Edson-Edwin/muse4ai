@@ -1,10 +1,13 @@
 // Safe, tiny Markdown reader for Muse answers. Output is plain data rendered by React (escaped) — no HTML ever runs.
+import { safeHttpUrl } from "./chat";
 
 export type Inline =
   | { t: "text"; v: string }
   | { t: "strong"; c: Inline[] }
   | { t: "em"; c: Inline[] }
-  | { t: "code"; v: string };
+  | { t: "code"; v: string }
+  /** `[label](url)` — only absolute http(s) addresses become links; anything else stays the text Muse wrote. */
+  | { t: "link"; c: Inline[]; url: string };
 
 export type Block =
   | { t: "h"; level: 1 | 2 | 3; c: Inline[] }
@@ -20,19 +23,42 @@ export type Block =
 const WIDGET = /^\s*\[\[hatch_widget:([A-Za-z0-9-]+)\]\]\s*$/;
 const WIDGET_INLINE = /\[\[hatch_widget:[A-Za-z0-9-]+\]\]/g;
 
+// Underscore marks follow the CommonMark word rule: they never open or close inside a word, so `snake_case_name` and
+// `window.__name` stay as written. Star marks keep working inside words, as Muse writes them.
+const WORD = "[\\p{L}\\p{N}_]";
+const INLINE = new RegExp(
+  [
+    "(`[^`\\n]+`)", // 1 code
+    "(\\[[^\\]\\n]+\\]\\([^\\s()]+\\))", // 2 [label](address)
+    `(\\*\\*[^*\\n]+?\\*\\*|(?<!${WORD})__(?=\\S)(?:[^_\\n]|_(?!_))+?(?<=\\S)__(?!${WORD}))`, // 3 strong
+    `(\\*[^*\\s][^*\\n]*?\\*|(?<!${WORD})_(?=[^\\s_])[^_\\n]+?(?<=\\S)_(?!${WORD}))`, // 4 em
+  ].join("|"),
+  "gu",
+);
+const LINK = /^\[([^\]\n]+)\]\(([^\s()]+)\)$/;
+
 export function parseInline(s: string): Inline[] {
   const out: Inline[] = [];
-  const re = /(`[^`\n]+`)|(\*\*[^*\n]+?\*\*|__[^_\n]+?__)|(\*[^*\s][^*\n]*?\*)/g;
+  const text = (v: string) => {
+    const prev = out[out.length - 1];
+    if (prev?.t === "text") prev.v += v;
+    else if (v) out.push({ t: "text", v });
+  };
+  const re = new RegExp(INLINE.source, INLINE.flags);
   let last = 0;
   for (let m = re.exec(s); m; m = re.exec(s)) {
-    if (m.index > last) out.push({ t: "text", v: s.slice(last, m.index) });
+    if (m.index > last) text(s.slice(last, m.index));
     const tok = m[0];
     if (m[1]) out.push({ t: "code", v: tok.slice(1, -1) });
-    else if (m[2]) out.push({ t: "strong", c: parseInline(tok.slice(2, -2)) });
+    else if (m[2]) {
+      const [, label, url] = tok.match(LINK)!;
+      if (safeHttpUrl(url)) out.push({ t: "link", c: parseInline(label), url });
+      else text(tok);
+    } else if (m[3]) out.push({ t: "strong", c: parseInline(tok.slice(2, -2)) });
     else out.push({ t: "em", c: parseInline(tok.slice(1, -1)) });
     last = m.index + tok.length;
   }
-  if (last < s.length) out.push({ t: "text", v: s.slice(last) });
+  if (last < s.length) text(s.slice(last));
   return out;
 }
 
@@ -99,7 +125,15 @@ export function parseMarkdown(text: string): Block[] {
   return out;
 }
 
-/** Plain text for copying: Markdown markers and widget tokens removed. */
+/** Plain text for copying: Markdown markers and widget tokens removed; a link keeps its address beside its label. */
 export function plainText(text: string): string {
-  return text.replace(WIDGET_INLINE, "").replace(/\*\*([^*\n]+?)\*\*/g, "$1").replace(/(^|\s)\*([^*\s][^*\n]*?)\*/g, "$1$2").replace(/^\s*#{1,6}\s+/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  return text
+    .replace(WIDGET_INLINE, "")
+    .replace(/\[([^\]\n]+)\]\(([^\s()]+)\)/g, (all, label: string, url: string) => (!safeHttpUrl(url) ? all : label === url ? url : `${label} (${url})`))
+    .replace(/\*\*([^*\n]+?)\*\*/g, "$1")
+    .replace(/(^|\s)\*([^*\s][^*\n]*?)\*/g, "$1$2")
+    .replace(/(^|[^\p{L}\p{N}_])_([^\s_][^_\n]*?)_(?![\p{L}\p{N}_])/gu, "$1$2")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }

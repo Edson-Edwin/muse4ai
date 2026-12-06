@@ -1,4 +1,4 @@
-import { AppWindow, Check, Eye, Gauge, Globe, LogIn, MonitorPlay, MoreHorizontal, Pause, Pencil, Play, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Unplug, Users, Zap } from "lucide-react";
+import { AppWindow, Check, Eye, Gauge, Globe, IdCard, LogIn, MonitorPlay, MoreHorizontal, Pause, Pencil, Play, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Unplug, Users, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPABILITY_LABEL } from "@shared/capabilities";
 import { QUOTA_TIER_CHIP, quotaView } from "@shared/quota";
@@ -8,10 +8,12 @@ import type { Account, CapabilityKey, Proxy } from "@shared/types";
 import { validateAlias } from "@shared/validate";
 import { namesSummary, proxyUsers, suggestProxy } from "@shared/proxyShare";
 import { Avatar } from "../components/Avatar";
+import { Band } from "../components/EmployeeBits";
 import { ProxyPicker } from "../components/ProxyPicker";
 import { Confirm, Dialog, Menu } from "../components/Overlay";
-import { Button, Empty, Field, IconButton, Pill, SectionTitle, Spinner, TextInput } from "../components/ui";
+import { Button, Empty, Field, IconButton, Pill, SectionTitle, Spinner, Switch, TextInput } from "../components/ui";
 import { act, call } from "../lib/api";
+import { useEmployees } from "../lib/employees";
 import { navigate, useRoute } from "../lib/router";
 import { pushToast, useUi, type LoginProgressView } from "../lib/store";
 import { accountStatus, AVATARS, avatarNames, cx } from "../lib/ui";
@@ -223,6 +225,7 @@ function AccountCard({ account: a, proxy, sharedWith, highlight, onRename, onPro
       </dl>
       <QuotaPanel account={a} />
       <ExecutionBlock account={a} />
+      <StaffBlock account={a} />
       {caps.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {caps.map((k) => (
@@ -531,7 +534,7 @@ function LoginStepper({ account, progress }: { account: Account; progress: Login
   );
 }
 
-function AvatarPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+export function AvatarPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
     <div role="radiogroup" aria-label="Avatar" className="grid grid-cols-8 gap-2">
       {AVATARS.map((src, i) => (
@@ -539,6 +542,56 @@ function AvatarPicker({ value, onChange }: { value: number; onChange: (n: number
           <img src={src} alt="" className="size-full rounded-full" />
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Build 4.0 S7 — which employee this account works for, and the one choice that goes with it: an account attached to
+ * an employee does that employee's tasks only, unless it is also left in the rotation for images and video. Shown
+ * once the app has an employee (or the choice was already made), so a list of accounts without employees stays as
+ * it was.
+ */
+function StaffBlock({ account: a }: { account: Account }) {
+  const employees = useEmployees();
+  const owner = employees.find((e) => e.accountId === a.id) ?? null;
+  const [on, setOn] = useState(a.mediaWhenStaffed);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setOn(a.mediaWhenStaffed), [a.mediaWhenStaffed]);
+  if (!owner && employees.length === 0 && !a.mediaWhenStaffed) return null;
+  const set = async (v: boolean) => {
+    setOn(v);
+    setSaving(true);
+    const ok = (await act("account.setMediaWhenStaffed", { id: a.id, on: v })) !== undefined;
+    setSaving(false);
+    if (!ok) setOn(a.mediaWhenStaffed);
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-[12px] bg-ink/4 px-3 py-2.5 text-sm">
+      <div className="flex min-w-0 items-center gap-2">
+        <IdCard className="size-4 shrink-0 text-ink-2" aria-hidden />
+        <span className="shrink-0 text-ink-2">{tc("field", "Nhân viên")}</span>
+        {owner ? (
+          <button type="button" onClick={() => navigate(`/employees/${owner.id}`)} className="min-w-0 truncate rounded font-medium text-accent-ink hover:underline focus-visible:ring-2 focus-visible:ring-accent" aria-label={t("Mở trang nhân viên {name}", { name: owner.name })}>
+            {owner.name}
+          </button>
+        ) : (
+          <span className="text-ink">{t("Chưa gắn — tài khoản rời")}</span>
+        )}
+      </div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-ink">{t("Vẫn dùng để tạo ảnh/video")}</p>
+          <p className="text-xs leading-relaxed text-ink-2">
+            {!owner
+              ? t("Tài khoản rời luôn nhận việc tạo ảnh/video. Lựa chọn này có tác dụng khi tài khoản được gắn cho một nhân viên.")
+              : on
+                ? t("Nhận việc tạo ảnh/video khi {name} không có việc đang chờ hay đang chạy.", { name: owner.name })
+                : t("Đang dành riêng cho {name}: không nhận việc tạo ảnh/video tự động.", { name: owner.name })}
+          </p>
+        </div>
+        <Switch label={t("Vẫn dùng {alias} để tạo ảnh/video", { alias: a.alias })} checked={on} disabled={saving} onChange={(v) => void set(v)} />
+      </div>
     </div>
   );
 }
@@ -553,6 +606,7 @@ export function AddAccountDialog({ open, onClose, inline }: { open: boolean; onC
   const [proxyId, setProxyId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [media, setMedia] = useState(false);
   useEffect(() => {
     if (open) {
       const n = accounts.length % 8;
@@ -560,6 +614,7 @@ export function AddAccountDialog({ open, onClose, inline }: { open: boolean; onC
       setAlias(avatarNames().find((x) => !accounts.some((a) => a.alias === x)) ?? "");
       setProxyId(null);
       setTouched(false);
+      setMedia(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -571,7 +626,7 @@ export function AddAccountDialog({ open, onClose, inline }: { open: boolean; onC
     if (!v.ok || !chosen) return;
     setBusy(true);
     try {
-      const a = await call<Account>("account.add", { alias, avatar, proxyId: chosen });
+      const a = await call<Account>("account.add", { alias, avatar, proxyId: chosen, mediaWhenStaffed: media });
       onClose();
       if (inline) await call("settings.set", { key: "onboardingStep", value: 4 });
       await call("account.openLogin", { id: a.id });
@@ -631,6 +686,15 @@ export function AddAccountDialog({ open, onClose, inline }: { open: boolean; onC
           </div>
         )}
       </Field>
+      {!inline && (
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" checked={media} onChange={(e) => setMedia(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-ink)]" />
+          <span className="min-w-0">
+            <span className="block text-ink">{t("Vẫn dùng để tạo ảnh/video khi đã gắn nhân viên")}</span>
+            <span className="block text-xs leading-relaxed text-ink-2">{t("Không tích: khi được gắn cho một nhân viên, tài khoản chỉ làm việc của nhân viên đó.")}</span>
+          </span>
+        </label>
+      )}
     </div>
   );
   if (inline)
@@ -778,6 +842,8 @@ function ProxyDialog({ account, onClose }: { account: Account; onClose: () => vo
 }
 
 function RemoveDialog({ account, onClose }: { account: Account; onClose: () => void }) {
+  // AC-EMP-06: an account that an employee works on is not removed without saying what happens to that employee.
+  const owner = useEmployees().find((e) => e.accountId === account.id) ?? null;
   const [typed, setTyped] = useState("");
   const [phase, setPhase] = useState<"confirm" | "waiting" | "force">("confirm");
   const [left, setLeft] = useState(60);
@@ -807,6 +873,11 @@ function RemoveDialog({ account, onClose }: { account: Account; onClose: () => v
         onConfirm={() => typed.trim() === account.alias && void run(false)}
         body={
           <div className="space-y-3">
+            {owner && (
+              <Band tone="attention" icon={<IdCard className="size-4 text-attention-ink" aria-hidden />}>
+                {t("Tài khoản này đang gắn với nhân viên {name}. Xoá xong, {name} giữ nguyên hồ sơ đã sao lưu trên máy này và chuyển sang “Cần tài khoản”; việc của {name} chờ tới khi bạn gắn tài khoản khác. Muốn lấy thay đổi mới nhất trên Muse, bấm “Sao lưu ngay” ở trang nhân viên trước khi xoá.", { name: owner.name })}
+              </Band>
+            )}
             <p>{t("Lượt chưa gửi sẽ quay lại hàng chờ cho tài khoản khác. Hồ sơ trình duyệt và phiên đăng nhập của tài khoản này bị xoá khỏi máy; ảnh/video đã tải vẫn giữ trong thư viện.")}</p>
             <Field label={t("Gõ “{alias}” để xác nhận", { alias: account.alias })} htmlFor="rm-alias">
               <TextInput id="rm-alias" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />

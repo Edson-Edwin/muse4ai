@@ -65,8 +65,15 @@ export function isRetryableError(e: ErrorClass | null): boolean {
   return e !== "CONTENT_REFUSED";
 }
 
-export function allowedActions(state: JobState, ctx: { errorClass?: ErrorClass | null; remoteRef?: string | null } = {}): JobAction[] {
+/**
+ * Build 4.0 AC-TSK-06 — what the queue never offers on a turn of an employee's task: each of these would send the
+ * task's words again (or elsewhere) behind the task's back. “Chạy lại” and “Nhắn tiếp” at the task do it in order.
+ */
+export const TASK_TURN_HIDDEN: readonly JobAction[] = ["changeAccount", "retry", "resend", "recreate", "editResend"];
+
+export function allowedActions(state: JobState, ctx: { errorClass?: ErrorClass | null; remoteRef?: string | null; taskTurn?: boolean } = {}): JobAction[] {
   let list = ACTIONS[state];
+  if (ctx.taskTurn) list = list.filter((a) => !TASK_TURN_HIDDEN.includes(a));
   if (state === "failed" && !isRetryableError(ctx.errorClass ?? null)) list = list.filter((a) => a !== "retry");
   if (state === "needs_review" && !ctx.remoteRef) list = list.filter((a) => a !== "importFromHistory");
   return list;

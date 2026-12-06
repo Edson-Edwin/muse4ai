@@ -23,7 +23,7 @@ const PROXY_COLS = "id,label,scheme,host,port,secret_ref,has_auth,health,exit_ip
 
 describe("store schema 6 → 7 (AC-PRXS-04)", () => {
   it("backs up first, keeps every account/proxy value, then lets two accounts share a proxy", () => {
-    expect(SCHEMA_VERSION).toBe(7);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(7);
     const { file, backups } = v6Store((db) => {
       db.prepare(`INSERT INTO proxies(id,label,scheme,host,port,secret_ref,has_auth,health,exit_ip_masked,country,latency_ms,last_tested_at,last_error,account_id,created_at,rev) VALUES
         ('p1','P01','http','10.0.0.1',8080,'vault:p1',1,'healthy','10.0.x.x','VN',120,1000,NULL,'a1',1,1),
@@ -42,7 +42,8 @@ describe("store schema 6 → 7 (AC-PRXS-04)", () => {
       return { rows, prox };
     })();
 
-    const v7 = openDatabase(sqlite, file, backups);
+    // The 6 → 7 step on its own (later steps have their own tests), then on to the current store for the Repo checks.
+    let v7 = openDatabase(sqlite, file, backups, { targetVersion: 7 });
     expect(v7.migratedFrom).toBe(6);
     expect(path.basename(v7.backupPath!)).toMatch(/^before-v7-from-v6-\d+\.sqlite$/);
     expect(fs.existsSync(v7.backupPath!)).toBe(true);
@@ -58,6 +59,9 @@ describe("store schema 6 → 7 (AC-PRXS-04)", () => {
     const cols = (v7.db.prepare("PRAGMA table_info(proxies)").all() as { name: string }[]).map((c) => c.name);
     expect(cols).not.toContain("account_id");
 
+    v7.db.close();
+    v7 = openDatabase(sqlite, file, backups);
+    expect(v7.migratedFrom).toBe(SCHEMA_VERSION > 7 ? 7 : null);
     const repo = new Repo(v7.db);
     expect(repo.getAccount("a1")!.proxyId).toBe("p1");
     // The UNIQUE constraint is gone: a third account on P01 is stored, and both are found by proxy.

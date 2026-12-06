@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { INLINE_DOC_MAX_BYTES, isUploadPath } from "./upload";
+import { PFS_CODES, PFS_LIST_MAX, type PfsCode } from "./profileFs";
 
 // Build 2.0 §4.6 — every message from the channel page is checked here before the main process uses it. A message
 // that fails the schema (or is too large) is a protocol mismatch (R89(c)). Nothing in these shapes can carry a token.
@@ -75,6 +76,10 @@ export const SessionsResult = z.object({
 });
 export type SessionsResult = z.infer<typeof SessionsResult>;
 
+/** Build 4.0 AC-TSK-09 — Muse's answer to “stop this turn” (`/chat/cancel`): only whether it accepted. */
+export const CancelResult = z.object({ status: z.number().int().nullable(), ok: z.boolean() });
+export type CancelResult = z.infer<typeof CancelResult>;
+
 /** Start of a streamed download (R95): the page holds only what arrived since main's last `fileNext`. */
 export const FileStartResult = z.object({
   fid: shortStr(40).nullable(),
@@ -112,3 +117,18 @@ export type SendItem = z.infer<typeof SendItem>;
 /** One /fs/* reply of the workspace upload (upload.ts normaliseFsReply). Carries sizes and error text only. */
 export const FsResult = z.object({ status: z.number().int().nullable(), ok: z.boolean(), size: z.number().nonnegative().nullable(), kind: shortStr(40).nullable(), error: shortStr(200).nullable() });
 export type FsResult = z.infer<typeof FsResult>;
+
+const pfsKind = z.enum(["file", "dir", "other"]);
+const pfsMeta = { kind: pfsKind, size: z.number().int().nonnegative().nullable(), mtime: z.number().nonnegative().nullable() };
+
+/** One profile file operation (profileFs.ts runProfileFs): names, sizes, times and error text — never file contents. */
+export const PfsResult = z.object({
+  ok: z.boolean(),
+  status: z.number().int().nullable(),
+  code: z.enum(PFS_CODES as unknown as [PfsCode, ...PfsCode[]]),
+  message: shortStr(200).nullable(),
+  entries: z.array(z.object({ name: z.string().min(1).max(512), ...pfsMeta })).max(PFS_LIST_MAX).optional(),
+  stat: z.object(pfsMeta).nullable().optional(),
+  created: z.boolean().optional(),
+});
+export type PfsResult = z.infer<typeof PfsResult>;

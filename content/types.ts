@@ -25,6 +25,7 @@ export type AppRoute =
   | "/batch/new"
   | "/library"
   | "/accounts"
+  | "/employees"
   | "/guide"
   | "/settings/general"
   | "/settings/proxy"
@@ -43,6 +44,7 @@ export const APP_ROUTES: readonly AppRoute[] = [
   "/batch/new",
   "/library",
   "/accounts",
+  "/employees",
   "/guide",
   "/settings/general",
   "/settings/proxy",
@@ -64,11 +66,23 @@ export interface CodeBlock {
   caption?: L;
 }
 
+/**
+ * A small reference table inside a step (Build 4.0, AC-DOC-01). Cells use the inline markup of a body
+ * (`code`, **bold**, links). The website, the in-app Guide and the Markdown mirrors all render it.
+ */
+export interface StepTable {
+  /** What the table lists: its accessible name, and the line above it in the Markdown mirror. */
+  caption: L;
+  head: L[];
+  rows: L[][];
+}
+
 export interface Step {
   title: L;
   body: L;
   shot?: ShotId;
   code?: CodeBlock;
+  table?: StepTable;
 }
 
 export interface QA {
@@ -84,6 +98,7 @@ export type ChapterId =
   | "batch"
   | "library"
   | "accounts"
+  | "employees"
   | "agents"
   | "settings"
   | "help"

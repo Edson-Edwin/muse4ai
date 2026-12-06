@@ -87,6 +87,10 @@ export default {
   "Muse yêu cầu xác minh thêm cho kết nối": "Muse requires additional verification for the connection",
   "Bắt tay mã hoá với Muse thất bại": "Encrypted handshake with Muse failed",
   "Kết nối đã đóng": "Connection closed",
+  "Không kết nối được tới Muse qua mạng/proxy của tài khoản": "Could not reach Muse through the account's network or proxy",
+  "Muse đã ngắt account này để bảo vệ thông tin (Muse is disconnected) — mở account trong ứng dụng và gửi yêu cầu cho Muse để nối lại":
+    "Muse has disconnected this account to protect its information (Muse is disconnected) — open the account in the app and send Muse a request to reconnect",
+  "Máy chạy Muse đang ngủ — không đánh thức chỉ để xem tin mới": "The Muse runtime is asleep — it is not woken just to check for new messages",
   // shared/gateway/upload.ts
   "Đã huỷ tải tệp lên": "File upload cancelled",
   "Đường dẫn tải lên không hợp lệ": "Invalid upload path",

@@ -14,6 +14,8 @@ export interface AppPaths {
   thumbs: string;
   refs: string;
   defaultLibrary: string;
+  /** Build 4.0 (AC-MIG-03): employee profiles — app data next to the store, never inside the media library. */
+  employees: string;
 }
 
 export function makePaths(roaming: string, local: string, pictures: string): AppPaths {
@@ -28,6 +30,7 @@ export function makePaths(roaming: string, local: string, pictures: string): App
     thumbs: path.join(local, "thumbs"),
     refs: path.join(local, "refs"),
     defaultLibrary: path.join(pictures, BRAND.name),
+    employees: path.join(roaming, "employees"),
   };
 }
 

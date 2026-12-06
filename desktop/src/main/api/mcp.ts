@@ -18,6 +18,7 @@ import {
   rpcResult,
   SERVER_INSTRUCTIONS,
   supportsStructured,
+  toolScope,
   toolsFor,
   TOOLS,
   type RpcRequest,
@@ -44,7 +45,14 @@ function readResource(params: Record<string, unknown> | undefined): { result: Re
 import { sniffImageMime } from "../../shared/validate";
 import { mcpCancelSchema, mcpChatSchema, mcpExtendSchema, mcpGenerateSchema, mcpGetExtendSchema, mcpGetJobSchema, mcpListSchema, mcpStatusSchema, parseOrThrow } from "../../shared/api/schemas";
 import { MCP_INLINE_FILES_MAX, MCP_INLINE_TOTAL_MAX } from "../../shared/chat";
+import { scopeAllows, scopeRefusal } from "../../shared/api/scope";
+import { STAFF_TOOLS, type StaffToolName } from "../../shared/api/staffTools";
+import { runStaffTool, type StaffToolOut } from "./mcpStaff";
 import type { ApiService, KeyCtx } from "./service";
+import type { StaffApi } from "./staff";
+
+/** Staff tools by name; `heavy` ones start work on Muse or change an employee and are charged like a job. */
+const STAFF_TOOL = new Map(STAFF_TOOLS.map((t) => [t.name as string, t]));
 
 // MCP Streamable HTTP endpoint (spec §4.8): JSON responses only (no SSE), stateless, two protocol eras.
 
@@ -86,6 +94,8 @@ export class McpHandler {
   constructor(
     private d: {
       service: ApiService;
+      /** Build 4.0 §2.6 — employees and their tasks; absent = those tools do not exist. */
+      staff?: StaffApi | null;
       version: string;
       /** Throws ApiError(429) when the key's bucket is empty. */
       take: (ctx: KeyCtx, bucket: ApiBucket) => void;
@@ -197,7 +207,7 @@ export class McpHandler {
       case "ping":
         return done({});
       case "tools/list":
-        return done({ tools: toolsFor(version, req.ctx.scope === "generate") });
+        return done({ tools: toolsFor(version, req.ctx.scope, !!this.d.staff) });
       case "resources/list":
         return done({ resources: [guideResource()] });
       case "resources/read": {
@@ -234,7 +244,7 @@ export class McpHandler {
       case "ping":
         return ok({});
       case "tools/list":
-        return ok({ tools: toolsFor(version, req.ctx.scope === "generate") });
+        return ok({ tools: toolsFor(version, req.ctx.scope, !!this.d.staff) });
       case "resources/list":
         return ok({ resources: [guideResource()] });
       case "resources/read": {
@@ -258,14 +268,18 @@ export class McpHandler {
   ): Promise<{ result: Record<string, unknown>; logCode?: string } | { status: number; error: { code: number; message: string } }> {
     const p = (m.params ?? {}) as { name?: unknown; arguments?: unknown };
     if (typeof p.name !== "string") return { status: 400, error: { code: JSONRPC.INVALID_PARAMS, message: "params.name is required" } };
-    const tool = TOOLS.find((t) => t.name === p.name);
+    const staffTool = STAFF_TOOL.get(p.name);
+    const tool = staffTool && !this.d.staff ? undefined : TOOLS.find((t) => t.name === p.name);
     if (!tool) return { status: 200, error: { code: JSONRPC.INVALID_PARAMS, message: `Unknown tool: ${p.name}` } };
     const args = p.arguments ?? {};
     const structured = supportsStructured(version);
     try {
+      // AC-API-02 — the permission comes first: the wrong key reads “not allowed”, not a complaint about its arguments.
+      if (!scopeAllows(req.ctx.scope, toolScope(tool))) throw new ApiError(403, "insufficient_scope", scopeRefusal(toolScope(tool)));
       // Over the limit → isError tool result with retry_after, so the model reads why and when to retry.
-      this.d.take(req.ctx, tool.name === "muse_generate" || tool.name === "muse_extend_video" || tool.name === "muse_chat" ? "create" : "read");
-      const out = await this.runTool(tool.name, args, req);
+      const heavy = staffTool ? staffTool.heavy : tool.name === "muse_generate" || tool.name === "muse_extend_video" || tool.name === "muse_chat";
+      this.d.take(req.ctx, heavy ? "create" : "read");
+      const out: ToolOut = staffTool ? { ...(await runStaffTool(this.d.staff as StaffApi, tool.name as StaffToolName, args, req)), jobs: [] } : await this.runTool(tool.name, args, req);
       return { result: await this.toolResult(out, structured) };
     } catch (e) {
       if (e instanceof ApiError) return { result: errorResult(e, structured, localeFromAcceptLanguage(headerText(req.headers["accept-language"])) ?? getLocale()), logCode: e.code };
@@ -273,7 +287,7 @@ export class McpHandler {
     }
   }
 
-  private async runTool(name: string, args: unknown, req: McpHttpRequest): Promise<{ text: string; data: Record<string, unknown>; jobs: ApiJob[] }> {
+  private async runTool(name: string, args: unknown, req: McpHttpRequest): Promise<ToolOut> {
     const s = this.d.service;
     const ctx = req.ctx;
     switch (name) {
@@ -389,8 +403,9 @@ export class McpHandler {
     throw new ApiError(404, "not_found", `Unknown tool ${name}`);
   }
 
-  private async toolResult(out: { text: string; data: Record<string, unknown>; jobs: ApiJob[] }, structured: boolean): Promise<Record<string, unknown>> {
+  private async toolResult(out: ToolOut, structured: boolean): Promise<Record<string, unknown>> {
     const content: Record<string, unknown>[] = [{ type: "text", text: `${out.text}\n\n${JSON.stringify(out.data)}` }];
+    if (structured) for (const l of out.links ?? []) content.push({ type: "resource_link", ...l });
     for (const job of out.jobs) {
       for (const o of job.outputs) {
         if (!o.available) continue;
@@ -405,6 +420,14 @@ export class McpHandler {
     if (structured) result.structuredContent = out.data;
     return result;
   }
+}
+
+/** What a tool hands back before it is shaped for the client's protocol revision. */
+interface ToolOut {
+  text: string;
+  data: Record<string, unknown>;
+  jobs: ApiJob[];
+  links?: StaffToolOut["links"];
 }
 
 function errorResult(e: ApiError, structured: boolean, locale: Locale): Record<string, unknown> {

@@ -1,6 +1,9 @@
 import { BRAND } from "../brand";
 import { REF_MAX_PER_JOB } from "../constants";
 import { API_LIST_MAX, API_WAIT_MAX_S, MCP_LEGACY_VERSIONS, MCP_MODERN_VERSIONS } from "./constants";
+import { scopeAllows } from "./scope";
+import { STAFF_TOOL_NAMES, STAFF_TOOLS } from "./staffTools";
+import type { ApiScope } from "../types";
 
 // MCP Streamable HTTP, two eras (spec §4.8, research-api §3):
 //  - modern (2026-07-28): stateless, `_meta` + MCP-Protocol-Version/Mcp-Method/Mcp-Name headers on every request, `server/discover`;
@@ -57,7 +60,12 @@ export interface ToolDef {
   outputSchema?: Record<string, unknown>;
   annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean; title?: string };
   write: boolean;
+  /** Build 4.0 AC-API-02 — the least permission that may call it; absent = `generate` for a writing tool, else `read`. */
+  scope?: ApiScope;
 }
+
+/** The permission a tool needs. */
+export const toolScope = (t: Pick<ToolDef, "write" | "scope">): ApiScope => t.scope ?? (t.write ? "generate" : "read");
 
 const jobOutput = {
   type: "object",
@@ -230,12 +238,15 @@ export const TOOLS: ToolDef[] = [
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     write: false,
   },
+  // Build 4.0 §2.6 — employees and their tasks (definitions in staffTools.ts).
+  ...STAFF_TOOLS.map((t): ToolDef => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, outputSchema: t.outputSchema, annotations: t.annotations, write: t.scope !== "read", scope: t.scope })),
 ];
 
 /** Tool list as sent to a client of `version` (older revisions do not know title/outputSchema). */
-export function toolsFor(version: string, canWrite: boolean): Record<string, unknown>[] {
+export function toolsFor(version: string, scope: ApiScope, staff = true): Record<string, unknown>[] {
   const structured = supportsStructured(version);
-  return TOOLS.filter((t) => canWrite || !t.write).map((t) => {
+  // AC-API-02 — a key is shown only the tools it may call; `staff` false = this app runs without employees.
+  return TOOLS.filter((t) => scopeAllows(scope, toolScope(t)) && (staff || !STAFF_TOOL_NAMES.has(t.name))).map((t) => {
     const o: Record<string, unknown> = { name: t.name, description: t.description, inputSchema: t.inputSchema };
     if (structured) {
       o.title = t.title;
@@ -259,6 +270,7 @@ export const SERVER_INSTRUCTIONS = [
   "Never resubmit a job that is running or needs_review. Retry a failed job only if error.code is PRE_SUBMIT_TRANSIENT or PROXY_FAILED, or once after a few minutes for PROVIDER_ERROR.",
   "Longer video: check the muse.video.extend capability in muse_status, call muse_extend_video with the video's asset_id or its Muse conversation_id (keep outputs[].conversation_id), then muse_get_extend until the chain stops; length per step is not guaranteed.",
   "Questions, research and files: muse_chat returns Muse's answer verbatim plus any files and a conversation_id to continue; the app does not verify content, and jobs on one account share its Muse memory.",
+  "Muse employees (persistent identities with their own memory and skills): employee_list, then task_create with the employee's handle and a unique request_id, then task_wait until done, failed or cancelled; one employee runs many tasks at once. Never rerun a failed task without asking.",
   "Every generation uses the user's Muse usage limit, so do not loop generations. Full guide: resource muse4ai://guide.",
 ].join(" ");
 

@@ -142,7 +142,14 @@ export class AccountManager implements AccountUi {
       if (!owner) return;
       const proxy = owner.kind === "account" ? this.host.proxyFor(owner.id) : this.host.getProxy(owner.id);
       if (!proxy) return;
-      const c = this.host.creds(proxy.id);
+      let c: ProxyCreds;
+      try {
+        c = this.host.creds(proxy.id);
+      } catch {
+        // The saved password does not open in this session (main/vault.ts): no credentials, so the proxy refuses
+        // and the account stops on its proxy — it never goes out directly.
+        return;
+      }
       if (c.username && c.password) {
         event.preventDefault();
         callback(c.username, c.password);
@@ -643,7 +650,12 @@ export class AccountManager implements AccountUi {
     await this.proxyInForce(accountId);
     const proxy = this.host.proxyFor(accountId);
     if (!proxy) return { status: 0, body: null };
-    const creds = this.host.creds(proxy.id);
+    let creds: ProxyCreds;
+    try {
+      creds = this.host.creds(proxy.id);
+    } catch {
+      return { status: 0, body: null };
+    }
     return new Promise((resolve) => {
       const req = net.request({ url, session: s, useSessionCookies: true, redirect: "manual" });
       const t = setTimeout(() => {

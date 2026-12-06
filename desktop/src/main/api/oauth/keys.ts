@@ -61,7 +61,15 @@ export function jwkThumbprint(jwk: Pick<Jwk, "crv" | "kty" | "x" | "y">): string
 
 /** Loads the install's key pair from the vault, creating and storing one on first use. */
 export function loadOrCreateKeyPair(vault: SecretStore): KeyPair {
-  const stored = vault.get(VAULT_OAUTH_KEYS);
+  let stored: string | null;
+  try {
+    stored = vault.get(VAULT_OAUTH_KEYS);
+  } catch {
+    // Saved, but this session cannot open it (main/vault.ts SecretUnreadableError — a key store that is locked or
+    // missing now). Sign with a pair that lives only in this session and leave the saved one alone: a later
+    // session with the key store gets the real pair back, and with it every token that pair signed.
+    return newKeyPair().pair;
+  }
   if (stored) {
     try {
       const p = JSON.parse(stored) as { privatePem?: string; jwk?: Jwk };
@@ -70,13 +78,18 @@ export function loadOrCreateKeyPair(vault: SecretStore): KeyPair {
       /* unreadable entry: make a new pair (tokens signed with the old one simply stop verifying) */
     }
   }
+  const made = newKeyPair();
+  vault.set(VAULT_OAUTH_KEYS, JSON.stringify({ privatePem: made.privatePem, jwk: made.jwk }));
+  return made.pair;
+}
+
+function newKeyPair(): { pair: KeyPair; privatePem: string; jwk: Jwk } {
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const privatePem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   const pub = publicKey.export({ format: "jwk" }) as { kty: string; crv: string; x: string; y: string };
   const jwk: Jwk = { kty: "EC", crv: "P-256", x: pub.x, y: pub.y, alg: "ES256", use: "sig", kid: "" };
   jwk.kid = jwkThumbprint(jwk);
-  vault.set(VAULT_OAUTH_KEYS, JSON.stringify({ privatePem, jwk }));
-  return makeKeyPair(privatePem, jwk);
+  return { pair: makeKeyPair(privatePem, jwk), privatePem, jwk };
 }
 
 /** Verifies a token against a public JWK only — used when this process did not sign it (tests, other installs). */

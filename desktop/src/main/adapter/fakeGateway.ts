@@ -5,6 +5,9 @@ import { randomUUID } from "node:crypto";
 import { fakeMp4, fakePng } from "./fake";
 import { fakeVibesMp4 } from "./vibes/fake";
 import { uploadTarget, uploadToWorkspace, type FsOp, type FsReply } from "../../shared/gateway/upload";
+import { PfsResult } from "../../shared/gateway/bridge";
+import { profileRawPath, runProfileFs, type PfsOp, type PfsReply } from "../../shared/gateway/profileFs";
+import { FakeMuseFs } from "./fakeMuseFs";
 
 // Scripted fake of one account's direct channel (Build 2.0 tests and demo/E2E mode). Simulates Muse conversations
 // in memory: acks, completion events, history, files. Never touches the network.
@@ -61,6 +64,10 @@ export interface FakeGwConfig {
   serverDrop?: boolean;
   /** A send arrives at Muse while `open` is false? (true = Muse got it despite the socket dying) */
   memory?: number;
+  /** Build 4.0 — every “stop this turn” Muse was sent (conversation id), in order. */
+  cancelled?: string[];
+  /** Muse does not accept a stop (the call answers false; the app must not depend on it). */
+  cancelRefused?: boolean;
 }
 
 interface Turn {
@@ -172,6 +179,40 @@ export class FakeHttpChannel implements HttpChannel {
     return uploadToWorkspace({ fs: (op, body) => this.fs(op, body), toBase64: (b) => Buffer.from(b).toString("base64"), signal }, data, target);
   }
 
+  /** Build 4.0 — each account's fake Muse home folder (profile files). Separate from the upload workspace above. */
+  static museFs = new Map<string, FakeMuseFs>();
+
+  static fsOf(accountId: string): FakeMuseFs {
+    let fs = FakeHttpChannel.museFs.get(accountId);
+    if (!fs) FakeHttpChannel.museFs.set(accountId, (fs = new FakeMuseFs()));
+    return fs;
+  }
+
+  /** Runs the page's own profile code against the account's fake home folder, so its path gate is part of every test. */
+  async profileFs(op: PfsOp, args: Record<string, unknown>): Promise<PfsReply> {
+    if (this.dead() || !this.open) throw new ChannelError("closed", "stream_lost");
+    const reply = PfsResult.parse(await runProfileFs(FakeHttpChannel.fsOf(this.accountId).json, op, args));
+    if (reply.code === "lost") this.dropped = true; // the socket is gone: the next call needs a connect()
+    return reply;
+  }
+
+  async profileRead(path: string, maxBytes: number, signal: AbortSignal): Promise<Uint8Array> {
+    if (this.dead() || !this.open) throw new ChannelError("closed", "stream_lost");
+    if (signal.aborted) throw new ChannelError("cancelled", "fetch_failed");
+    const raw = profileRawPath(path);
+    if (!raw) throw new ChannelError("refused by page", "fetch_failed");
+    let r: { status: number | null; bytes: Uint8Array };
+    try {
+      r = FakeHttpChannel.fsOf(this.accountId).raw(raw);
+    } catch {
+      this.dropped = true;
+      throw new ChannelError("closed", "stream_lost");
+    }
+    if (r.status !== 200) throw new ChannelError(`fake raw ${r.status ?? "timeout"}`, "fetch_failed", r.status);
+    if (r.bytes.length > maxBytes) throw new ChannelError("too large", "fetch_failed");
+    return r.bytes;
+  }
+
   /** Bytes of a workspace file this account uploaded (tests). */
   static uploaded(accountId: string, path: string): Uint8Array | undefined {
     return FakeHttpChannel.workspace.get(`${accountId}|${path}`);
@@ -225,6 +266,12 @@ export class FakeHttpChannel implements HttpChannel {
   async subscribe(sessionId: string): Promise<void> {
     if (!this.open) throw new ChannelError("closed", "stream_lost");
     this.subscribed.add(sessionId);
+  }
+
+  async cancelTurn(sessionId: string): Promise<boolean> {
+    if (this.dead() || !this.open) return false;
+    (this.cfg.cancelled ??= []).push(sessionId);
+    return !this.cfg.cancelRefused;
   }
 
   async poll(): Promise<PollResult> {

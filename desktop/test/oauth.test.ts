@@ -5,6 +5,8 @@ import path from "node:path";
 import {
   apiScopeOf,
   authorizationServerMetadata,
+  OAUTH_CLIENT_IDLE_S,
+  OAUTH_CLIENT_MAX,
   bearerChallenge,
   cleanClientName,
   digest,
@@ -182,14 +184,92 @@ describe("AC-OAS-03 — the connection flow over HTTP", () => {
     return { clientId, verifier: v, consentId: pending[0].id, pairing: pending[0].pairing, html };
   }
 
+  /** Where the page an approval ends on sends the browser: its refresh target, which must equal its Continue link. */
+  function returnTarget(html: string): string {
+    const unesc = (x: string) => x.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const meta = /<meta http-equiv="refresh" content="0;url=([^"]+)">/.exec(html);
+    const link = /<a class="ok" id="continue" href="([^"]+)">/.exec(html);
+    expect(meta, "refresh target").not.toBeNull();
+    expect(link, "continue link").not.toBeNull();
+    expect(unesc(meta![1])).toBe(unesc(link![1]));
+    return unesc(meta![1]);
+  }
+
   async function approve(rig: ApiRig, s: Awaited<ReturnType<typeof start>>) {
     const out = await form(rig, "/oauth/authorize", { authorization_id: s.consentId, decision: "approve", pairing: s.pairing });
-    expect(out.status).toBe(302);
-    const loc = new URL(out.headers.location as string);
+    expect(out.status).toBe(200);
+    expect(out.headers.location).toBeUndefined();
+    const loc = new URL(returnTarget(out.body.toString()));
     expect(loc.origin + loc.pathname).toBe(cb);
     expect(loc.searchParams.get("state")).toBe("st-7");
     return loc.searchParams.get("code")!;
   }
+
+  it("AC-OAU-01: the form names this app as its origin, and an approval ends on a page that sends the browser to the app", async () => {
+    const rig = await makeApi(await makeHarness());
+    const s = await start(rig);
+    const q = new URLSearchParams({
+      response_type: "code", client_id: s.clientId, redirect_uri: cb, scope: "read", state: "st-8",
+      code_challenge: pkceChallenge(opaque(32), "S256")!, code_challenge_method: "S256",
+    });
+    const page = await rig.req("GET", `/oauth/authorize?${q}`);
+    // `no-referrer` made Chromium send `Origin: null` with the form (the 403 in the owner's screenshot).
+    expect(page.headers["referrer-policy"]).toBe("same-origin");
+    // the form itself may still only post back here
+    expect(page.headers["content-security-policy"]).toContain("form-action 'self'");
+    const out = await form(rig, "/oauth/authorize", { authorization_id: s.consentId, decision: "approve", pairing: s.pairing });
+    // Never a 302: Chromium applies `form-action 'self'` to redirects after a form post and blocked the hop to the app.
+    expect(out.status).toBe(200);
+    expect(out.headers.location).toBeUndefined();
+    // the hop to the connecting app itself still carries no referrer, and the page with the code is never stored
+    expect(out.headers["referrer-policy"]).toBe("no-referrer");
+    expect(out.headers["cache-control"]).toBe("no-store");
+    const html = out.body.toString();
+    expect(html).toContain("Test Agent is connected");
+    expect(html).not.toContain("<form");
+    const target = new URL(returnTarget(html));
+    expect(target.origin + target.pathname).toBe(cb);
+    expect(target.searchParams.get("state")).toBe("st-7");
+    expect(target.searchParams.get("code")).toHaveLength(43);
+    await rig.close();
+  });
+
+  it("AC-OAU-01: an app name, redirect or state with HTML in it cannot break out of the return page", async () => {
+    const rig = await makeApi(await makeHarness());
+    const evilCb = "https://connector.test/cb?x=%22%3E%3Cscript%3Ealert(1)%3C/script%3E&y='z";
+    const reg = await rig.req("POST", "/oauth/register", { json: { client_name: 'A"><b>x</b>', redirect_uris: [evilCb], scope: "read" } });
+    expect(reg.status).toBe(201);
+    const q = new URLSearchParams({
+      response_type: "code", client_id: reg.json.client_id, redirect_uri: evilCb, scope: "read", state: `"><i>s</i>`,
+      code_challenge: pkceChallenge(opaque(32), "S256")!, code_challenge_method: "S256",
+    });
+    expect((await rig.req("GET", `/oauth/authorize?${q}`)).status).toBe(200);
+    const p = rig.api.oauth.pending()[0];
+    const out = await form(rig, "/oauth/authorize", { authorization_id: p.id, decision: "approve", pairing: p.pairing });
+    expect(out.status).toBe(200);
+    const html = out.body.toString();
+    expect(html).not.toMatch(/<script|<b>|<i>/);
+    const target = new URL(returnTarget(html));
+    expect(target.origin + target.pathname).toBe("https://connector.test/cb");
+    expect(target.searchParams.get("state")).toBe(`"><i>s</i>`);
+    expect(target.searchParams.get("y")).toBe("'z");
+    await rig.close();
+  });
+
+  it("AC-OAU-02: a form posted from any other origin — or from an opaque one — is still refused before the code is read", async () => {
+    const rig = await makeApi(await makeHarness());
+    const s = await start(rig);
+    const body = new URLSearchParams({ authorization_id: s.consentId, decision: "approve", pairing: s.pairing }).toString();
+    for (const origin of ["https://evil.example", "null", `http://127.0.0.1:${rig.port + 1}`, `https://127.0.0.1:${rig.port}`]) {
+      const r = await rig.req("POST", "/oauth/authorize", { body, headers: { "content-type": "application/x-www-form-urlencoded", origin } });
+      expect(r.status, origin).toBe(403);
+      expect(r.json.code, origin).toBe("origin_forbidden");
+    }
+    // nothing was decided and no try was spent: the request is still waiting with all five tries
+    expect(rig.api.oauth.pending()).toHaveLength(1);
+    expect(rig.api.oauth.pending()[0].triesLeft).toBe(5);
+    await rig.close();
+  });
 
   it("shows no consent page for an unknown app, a missing PKCE challenge or an unregistered redirect", async () => {
     const rig = await makeApi(await makeHarness());
@@ -334,10 +414,76 @@ describe("AC-OAS-03 — the connection flow over HTTP", () => {
     const st = rig.api.status();
     expect(st.oauth?.pending[0]).toMatchObject({ clientName: "Test Agent", pairing: s.pairing, triesLeft: 5 });
     expect(st.oauth?.pending[0].redirectHost).toBe("https://connector.test");
-    expect(st.oauth?.clients[0]).toMatchObject({ name: "Test Agent", scope: ["read", "generate"], activeTokens: 0 });
+    // Registered and waiting for an answer is not connected: it is under “waiting”, not in the list of apps.
+    expect(st.oauth?.clients).toEqual([]);
 
+    // Refused: nothing waits any more and nothing is connected.
     const dismissed = rig.api.dismissConsent(s.consentId);
     expect(dismissed.oauth?.pending).toHaveLength(0);
+    expect(dismissed.oauth?.clients).toEqual([]);
+    await rig.close();
+  });
+
+  it("the list of apps holds only apps the user approved, with what was granted, until the approval is gone", async () => {
+    const h = await makeHarness();
+    const rig = await makeApi(h);
+    const s = await start(rig);
+    const code = await approve(rig, s);
+    expect(rig.api.oauth.clients()).toEqual([]); // approved, but the app has not come back for its tokens yet
+    const tok = await form(rig, "/oauth/token", { grant_type: "authorization_code", code, redirect_uri: cb, code_verifier: s.verifier });
+    expect(tok.status).toBe(200);
+    expect(rig.api.oauth.clients()).toHaveLength(1);
+    expect(rig.api.oauth.clients()[0]).toMatchObject({ id: s.clientId, name: "Test Agent", scope: ["read", "generate"], activeTokens: 1 });
+    // One day short of 30 days of silence it is still connected; a day past, the approval has run out.
+    expect(rig.api.oauth.clients(h.clock.t + 29 * 86_400_000)).toHaveLength(1);
+    expect(rig.api.oauth.clients(h.clock.t + 31 * 86_400_000)).toEqual([]);
+    await rig.close();
+  });
+
+  it("registrations nobody approved do not fill the 50 places for good: the oldest makes room, a connected app never does", async () => {
+    const h = await makeHarness();
+    const rig = await makeApi(h);
+    const s = await start(rig);
+    const code = await approve(rig, s);
+    expect((await form(rig, "/oauth/token", { grant_type: "authorization_code", code, redirect_uri: cb, code_verifier: s.verifier })).status).toBe(200);
+
+    const register = (name: string) => rig.api.oauth.register({ client_name: name, redirect_uris: [cb] }).client_id as string;
+    const refusal = (name: string) => {
+      try {
+        register(name);
+        return null;
+      } catch (e) {
+        return e as { status: number; code: string; description: string };
+      }
+    };
+    const page = (clientId: string) => {
+      const q = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: cb, scope: "read", state: "x", code_challenge: pkceChallenge(opaque(32), "S256")!, code_challenge_method: "S256" });
+      return rig.req("GET", `/oauth/authorize?${q}`, { headers: { "accept-language": "en" } });
+    };
+    const idle: string[] = [];
+    for (let i = 1; i < OAUTH_CLIENT_MAX; i++) {
+      h.clock.t += 1000;
+      idle.push(register(`Bỏ dở ${i}`));
+    }
+
+    // All 50 places taken and the other 49 registered only a moment ago (they may still be about to ask): refused, nothing dropped.
+    expect(refusal("Thứ 51")).toMatchObject({ status: 400, code: "invalid_client_metadata", description: "Muse4AI này đã đủ 50 ứng dụng — ngắt kết nối một ứng dụng trong Cài đặt › API & agent" });
+    expect((await page(idle[0])).status).toBe(200);
+    rig.api.dismissConsent(rig.api.oauth.pending()[0].id);
+
+    // Ten minutes later they are plainly abandoned: the one registered first makes room, and only that one.
+    h.clock.t += OAUTH_CLIENT_IDLE_S * 1000;
+    expect(register("Thứ 51")).toMatch(/^oc_/);
+    expect((await page(idle[0])).status).toBe(400);
+    expect((await page(idle[1])).status).toBe(200);
+    // The connected app is untouched however old it is, and the list still shows it alone.
+    expect(rig.api.oauth.clients().map((c) => c.id)).toEqual([s.clientId]);
+    expect(rig.api.oauth.subject(s.clientId)).toEqual({ scope: "generate" });
+
+    // An app waiting for the user's answer keeps its place too: with one more wanted, the next idle one goes instead.
+    expect(register("Thứ 52")).toMatch(/^oc_/);
+    expect((await page(idle[1])).status).toBe(200);
+    expect((await page(idle[2])).status).toBe(400);
     await rig.close();
   });
 });

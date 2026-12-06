@@ -15,5 +15,8 @@ Quay lại bản trước:  powershell -ExecutionPolicy Bypass -File .\install.p
 Gỡ cài (giữ dữ liệu): powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 Gỡ và xoá dữ liệu app (vẫn giữ thư mục ảnh/video): thêm  -RemoveData
 
+Dòng lệnh: mở một cửa sổ dòng lệnh mới rồi gõ  muse4ai --help  (bản cài chuẩn thêm lệnh vào PATH
+của người dùng; thêm  -NoPath  nếu không muốn). Ở thư mục khác: <thư mục cài>\bin\muse4ai.cmd
+
 Windows có thể cảnh báo vì app chưa ký số — đây là bản thử nghiệm.
 Chữ của trình cài: thêm  -Lang vi  hoặc  -Lang en  (mặc định theo ngôn ngữ app, nếu chưa có thì English).

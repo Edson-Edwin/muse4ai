@@ -4,6 +4,7 @@ import { effectiveUiMax } from "./execution";
 import { choosePath, jobNeeds, type AttachmentNeed, type Need, type PathCapKey } from "./pathCapability";
 import type { AccountState, CapabilityKey, JobKind, JobMode, JobOperation, Site, VibesSite } from "./types";
 import { vibesAcceptsWork } from "./vibes";
+import { takesAutoJob, type AutoWork } from "./employee/accounts";
 
 // R19 (priority), Build 2.0 R98–R100 (slots per account and path, app caps, load-ratio order) + R72 quota order. Pure.
 // R101 pacing is applied at send time by the coordinator (one send gate per account), not at assignment.
@@ -56,6 +57,11 @@ export interface SchedAccount {
   locked?: boolean;
   /** A Usage read holds the main page: no new UI sends on this account (R103). */
   mainPageBusy?: boolean;
+  /**
+   * Build 4.0 AC-ROT-01/02 — what work that chose “Tự động” the account takes (an employee's account keeps out of the
+   * rotation). Absent = any. A job that names the account or is bound to it is not filtered by this.
+   */
+  autoWork?: AutoWork;
 }
 
 export interface SchedInput {
@@ -155,6 +161,7 @@ export function schedule(input: SchedInput): Assignment[] {
     let candidates = accounts.filter((a) => baseEligible(a, job, input.verified, now));
     if (job.boundAccountId) candidates = candidates.filter((a) => a.id === job.boundAccountId);
     else if (job.accountPref !== "auto") candidates = candidates.filter((a) => a.id === job.accountPref);
+    else candidates = candidates.filter((a) => takesAutoJob(a.autoWork, job.kind));
     const withPath: { acc: Work; path: ExecPath }[] = [];
     for (const acc of candidates) {
       if (site === "vibes") {

@@ -16,5 +16,8 @@ Uninstall (keep data): powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 Uninstall and remove app data (the image/video folder is kept): add  -RemoveData
 Installer messages: add  -Lang en  or  -Lang vi  (default: the app's language, else English).
 
+Command line: open a new terminal and type  muse4ai --help  (the standard install adds it to your
+user PATH; add  -NoPath  to skip that). In another folder: <install folder>\bin\muse4ai.cmd
+
 Windows may warn you because the app is not signed — this is a test build.
 Full guide: INSTALL-GUIDE.md

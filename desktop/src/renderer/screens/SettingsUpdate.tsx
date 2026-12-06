@@ -6,6 +6,7 @@ import { isNewer, latestIsKept, type UpdateNote, type UpdateStatus } from "@shar
 import { Confirm } from "../components/Overlay";
 import { Button, IconButton, Pill, Spinner, Switch } from "../components/ui";
 import { act, call } from "../lib/api";
+import { IS_LINUX } from "../lib/platform";
 import { useUi } from "../lib/store";
 
 // Build 3.3 — Cài đặt › Giới thiệu › Cập nhật (Spec AC-UPD-02…08, AC-RBK-02/03). Everything shown comes from the main
@@ -86,7 +87,11 @@ function Actions({ u, onInstall }: { u: UpdateStatus; onInstall: () => void }) {
             {t("Mở trang tải về")}
           </Button>
         </div>
-        <p className="text-sm text-ink-2">{!u.installable ? t("App này không chạy từ thư mục cài nên không tự cài được — hãy tải bộ cài trên website.") : t("Bản này chưa có bộ cài để tải trong app — xem trang tải về.")}</p>
+        <p className="text-sm text-ink-2">{IS_LINUX
+            ? t("Bản Linux chưa tự cài bản mới — tải gói tar.gz trên website rồi làm theo mục “Cập nhật bản Linux” bên dưới.")
+            : !u.installable
+              ? t("App này không chạy từ thư mục cài nên không tự cài được — hãy tải bộ cài trên website.")
+              : t("Bản này chưa có bộ cài để tải trong app — xem trang tải về.")}</p>
       </div>
     );
   const d = u.download;

@@ -83,6 +83,23 @@ The API is **off by default**. Turn it on in Settings › **API & agent**:
    - While the domain is being set up, keep using the tunnel. Agents should keep both addresses: if one route fails, resend through the other with the **same Idempotency-Key** — the app returns the original job instead of creating a duplicate.
 4. The **Connect an agent** card has ready-made snippets for Claude Code, Cursor, VS Code, Claude Desktop, Codex CLI, Gemini CLI, Python, OpenAI, n8n and curl using the address you choose (default: the domain if online, then the tunnel); full documentation at `/v1/openapi.json`. Error `detail` text follows the agent's `Accept-Language` (`en`/`vi`), else the app's language.
 
+### The `muse4ai` command (terminal and scripts)
+
+The installer also sets up `muse4ai`, a command line for the same API — nothing else to install. Open a **new** terminal after installing:
+
+```
+muse4ai login --url http://127.0.0.1:47821
+muse4ai status
+muse4ai employees
+muse4ai assign <employee> "Write a three-act outline" --wait
+muse4ai --help
+```
+
+- `login` asks for a key (create one in Settings › **API & agents**), checks it and saves it for your Windows user only; the key is never shown. `MUSE4AI_KEY` and `MUSE4AI_URL` in the environment win over the saved file.
+- Every command accepts `--json`. Exit codes: 0 done · 1 wrong use · 2 the app could not be reached or failed · 3 the task failed or was cancelled · 4 still going when `--timeout` ran out.
+- The standard install adds `%LOCALAPPDATA%\Programs\Muse4AI\bin` to your user PATH (add `-NoPath` to `install.ps1` to skip that). An install in another folder never touches PATH: run `<install folder>\bin\muse4ai.cmd`. Uninstalling removes the entry.
+- On another machine with Node.js 20 or newer (Windows, Linux, macOS): copy `muse4ai.mjs` from `<install folder>\app-<version>\resources\cli` and run `node muse4ai.mjs …` with the tunnel or domain address.
+
 Anyone with a key can use your Muse quota. Turning the API off or quitting the app stops sharing immediately (both the tunnel and the domain's HTTPS); revoking a key takes effect from the next call. Agent jobs share the queue, are labelled “API · key name” and follow the app's rules (no automatic resend when unsure Muse received a job, stop when Muse reports quota/verification).
 
 ## 7. Vibes (removed in 2.0.0-beta.19)

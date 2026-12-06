@@ -31,7 +31,7 @@ describe("Guide content (R3-APP.3–5)", () => {
 
   it("AC-APP-GUIDE-04: every article's 'Open this screen' route exists in the app router", async () => {
     const { match } = await import("../src/renderer/lib/router");
-    const expected: Record<string, string> = { "/studio": "studio", "/queue": "queue", "/batch": "batches", "/batch/new": "batchNew", "/library": "library", "/accounts": "accounts", "/guide": "guide" };
+    const expected: Record<string, string> = { "/studio": "studio", "/queue": "queue", "/batch": "batches", "/batch/new": "batchNew", "/library": "library", "/accounts": "accounts", "/employees": "employees", "/guide": "guide" };
     for (const r of APP_ROUTES) {
       const m = match(r);
       if (r.startsWith("/settings/")) expect(m, r).toEqual({ name: "settings", tab: r.split("/")[2] });
@@ -56,6 +56,8 @@ describe("Guide content (R3-APP.3–5)", () => {
     expect(helpSlugFor("/batch/new")).toBe("batches");
     expect(helpSlugFor("/library")).toBe("library");
     expect(helpSlugFor("/accounts?focus=a1")).toBe("accounts-and-limits");
+    expect(helpSlugFor("/employees")).toBe("employees");
+    expect(helpSlugFor("/employees/em_1/tasks")).toBe("employees");
     expect(helpSlugFor("/settings/api")).toBe("connect-overview");
     expect(helpSlugFor("/settings/proxy")).toBe("proxies-and-modes");
     expect(helpSlugFor("/settings/about")).toBe("open-source");
@@ -100,7 +102,8 @@ describe("Agent Skill install (R3-SKILL.6)", () => {
     const r = installSkill(home, files(), { replace: false });
     expect(r.target).toBe(path.join(home, ".claude", "skills", "muse4ai"));
     expect(r.replaced).toBe(false);
-    expect(r.files).toHaveLength(5);
+    expect(r.files).toHaveLength(Object.keys(SKILL_SOURCES).length);
+    expect(r.files).toHaveLength(6);
     for (const [name, text] of Object.entries(SKILL_SOURCES)) {
       const p = path.join(r.target, ...name.split("/").slice(1));
       expect(sha(fs.readFileSync(p)), name).toBe(sha(enc.encode(text)));

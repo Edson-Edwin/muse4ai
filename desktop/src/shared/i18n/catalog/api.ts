@@ -10,6 +10,7 @@ export default {
   "đổi cổng khác": "choose another port",
   "Cổng {port} đang bị chương trình khác dùng — {hint}": "Port {port} is in use by another program — {hint}",
   "Windows không cho mở cổng {port} (cổng bị giữ chỗ) — {hint}": "Windows cannot open port {port} (port reserved) — {hint}",
+  "Máy không cho app mở cổng {port} (cổng dưới 1024 cần quyền quản trị) — {hint}": "This machine does not let the app open port {port} (ports below 1024 need administrator rights) — {hint}",
   "Không mở được cổng {port} ({code})": "Could not open port {port} ({code})",
   "lỗi": "error",
   "Cổng phải từ {API_PORT_MIN} đến {API_PORT_MAX}": "Port must be between {API_PORT_MIN} and {API_PORT_MAX}",
@@ -124,7 +125,9 @@ export default {
   "Chứng chỉ hợp lệ": "Certificate valid",
   "Đang chờ chứng chỉ": "Waiting for a certificate",
   "Chứng chỉ HTTPS chưa hợp lệ — kiểm proxy HTTPS của anh": "HTTPS certificate is not valid yet — check your HTTPS proxy",
-  "Máy khác chưa tới được cổng 443 — kiểm tường lửa nhà cung cấp và tường lửa Windows": "Other machines cannot reach port 443 yet — check your provider's firewall and Windows firewall",
+  "Máy khác chưa tới được cổng 443 — kiểm tường lửa nhà cung cấp và tường lửa của máy": "Other machines cannot reach port 443 yet — check your provider's firewall and this machine's firewall",
+  "App không tự thử được cổng 80 và 443 trên máy này — Caddy sẽ thử khi chạy": "The app cannot try ports 80 and 443 itself on this machine — Caddy will when it starts",
+  "Máy không cho Caddy mở cổng 80 và 443 — chạy lệnh cấp quyền ở mục “Việc anh cần làm” rồi tắt và bật lại tên miền": "This machine does not let Caddy open ports 80 and 443 — run the command under “What you need to do”, then turn the domain off and on again",
   "Không gọi thử được: {m}": "Test call failed: {m}",
   "Trả lời đúng app này": "Response verified as this app",
   "Tên miền đang trỏ tới máy hoặc app khác": "The domain points to another machine or app",
@@ -234,4 +237,29 @@ export default {
   "Xem th\u01b0 vi\u1ec7n, h\u00e0ng ch\u1edd v\u00e0 tr\u1ea1ng th\u00e1i t\u00e0i kho\u1ea3n": "View the library, the queue and account status",
   "T\u1ea1o \u1ea3nh, video, tr\u1ea3 l\u1eddi v\u00e0 k\u00e9o d\u00e0i video": "Create images, videos, answers and video extensions",
   "\u1ee8ng d\u1ee5ng agent": "Agent app",
+  // main/api/oauth/http.ts — the page an approval ends on (Build 4.0 AC-OAU-01)
+  "Đã kết nối {client}": "{client} is connected",
+  "Đang quay về {client}…": "Returning to {client}…",
+  "Nếu trang không tự chuyển sau vài giây, hãy bấm Tiếp tục.": "If this page does not move on within a few seconds, press Continue.",
+  "ứng dụng": "the app",
+  // Build 4.0 P6 — employees and tasks over REST/MCP (main/api/{staff,mcpStaff,server}.ts, shared/api/{scope,oauth}.ts)
+  "Quản lý nhân viên": "Manage employees",
+  "Quản lý nhân viên: đọc và sửa bộ nhớ, đổi tài khoản": "Manage employees: read and edit their memory, change their account",
+  "Chỉ tích khi bạn tin ứng dụng này như chính mình. Không tích thì ứng dụng vẫn kết nối được, với các quyền còn lại.":
+    "Tick this only if you trust this app as you trust yourself. Without it the app still connects, with the other permissions.",
+  "Khoá này không có quyền quản lý nhân viên — tạo khoá “Quản lý nhân viên”, hoặc kết nối lại ứng dụng và cho phép quyền đó":
+    "This key may not manage employees — create a “Manage employees” key, or connect the app again and allow that permission",
+  "Khoá này đã có {API_OPEN_TASKS_PER_KEY} việc chưa xong — chờ bớt rồi giao tiếp":
+    "This key already has {API_OPEN_TASKS_PER_KEY} unfinished {API_OPEN_TASKS_PER_KEY|task|tasks} — wait for some to finish before giving more",
+  "Tối đa {TASK_WAITS_PER_KEY} lần chờ việc đồng thời mỗi khoá — gọi lại sau": "Maximum {TASK_WAITS_PER_KEY} concurrent task {TASK_WAITS_PER_KEY|wait|waits} per key — try again later",
+  "`status` chỉ nhận {TASK_STATES}": "`status` only accepts {TASK_STATES}",
+  "`before` phải là một mã việc, ví dụ V-0012": "`before` must be a task code, for example V-0012",
+  "Thiếu đường dẫn tệp": "The file path is missing",
+  "Đường dẫn có ký tự mã hoá sai (%)": "The path has a broken percent-escape (%)",
+  "Tệp ZIP lớn hơn 80 MB": "ZIP file exceeds 80 MB",
+  "Tệp hồ sơ lớn hơn 4 MB": "Profile file exceeds 4 MB",
+  "Link tải sai hoặc đã hết hạn — xin link mới": "Invalid or expired download link — ask for a new one",
+  "base64 không phải base64 hợp lệ": "base64 is not valid base64",
+  "Gửi đúng một trong `text` hoặc `base64`": "Send exactly one of `text` or `base64`",
+  "Tệp lớn hơn {MCP_FILE_TEXT_MAX_BYTES} KB — đọc qua GET /v1/employees/{ref}/files/{path}": "File exceeds {MCP_FILE_TEXT_MAX_BYTES} KB — read it via GET /v1/employees/{ref}/files/{path}",
 } satisfies Catalog;

@@ -22,6 +22,7 @@ import { Queue } from "./screens/Queue";
 import { Settings } from "./screens/Settings";
 import { Studio } from "./screens/Studio";
 import { Guide } from "./screens/Guide";
+import { Employees } from "./screens/Employees";
 import { BridgeBanner } from "./screens/Execution";
 import { t } from "@shared/i18n";
 
@@ -102,6 +103,8 @@ function useLanguage(): Locale {
   if (getLocale() !== lang) setLocale(lang);
   useEffect(() => {
     document.documentElement.lang = lang;
+    // The last screen-reader announcement was worded in the language before; it must not be read out in the new one.
+    setState({ live: "" });
   }, [lang]);
   return lang;
 }
@@ -119,9 +122,10 @@ export function App() {
   const [quitting, setQuitting] = useState(false);
 
   useHotkey((e) => {
-    if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[1-7]$/.test(e.key)) {
+    const nav = e.ctrlKey && !e.shiftKey && !e.altKey ? NAV.find((n) => n.key === e.key) : undefined;
+    if (nav) {
       e.preventDefault();
-      navigate(NAV[Number(e.key) - 1].route);
+      navigate(nav.route);
     } else if (e.ctrlKey && e.key.toLowerCase() === "n") {
       e.preventDefault();
       navigate("/studio");
@@ -183,6 +187,9 @@ export function App() {
       break;
     case "guide":
       view = <Guide slug={r.slug} />;
+      break;
+    case "employees":
+      view = <Employees />;
       break;
     default:
       view = <Studio />;

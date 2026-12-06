@@ -854,6 +854,29 @@ export const MEDIA: Media[] = [
     "generatedAt": "2026-12-02T04:41:00Z",
     "account": "test",
     "jobRef": "fc26f9a0-5e09-4d62-8f39-cf032654c45f"
+  },
+  {
+    "id": "brand-film-en",
+    "kind": "video",
+    "url": "/__l5e/assets-v1/308de26f-2bad-4ae9-8cc3-ce45473bd808/brand-film-en.mp4",
+    "small": "/__l5e/assets-v1/bafa674a-8dc9-4c49-88e5-9e45ac803b05/brand-film-en.poster-640.webp",
+    "w": 1248,
+    "h": 704,
+    "bytes": 5072591,
+    "poster": "/__l5e/assets-v1/cbe1b6ad-5d40-4d28-8c15-d33d10e32abd/brand-film-en.poster.webp",
+    "posterBytes": 34026,
+    "durationS": 33,
+    "prompt": {
+      "en": "33-second English introduction film from five new Muse speaking takes using the same approved Andrew Babo camera frame: Meta Muse automation through Muse4AI; repetitive typing, waiting and downloads; AI agent requests and batches; research, learning and non-commercial portfolio purpose; read and comply with Meta terms. Dry native English speech at 1.0x; English typography and mascots composited separately, Lyria music and short r123 SFX added later. Exact source prompts are preserved in source_prompts and the versioned English job.",
+      "vi": "33-second English introduction film from five new Muse speaking takes using the same approved Andrew Babo camera frame: Meta Muse automation through Muse4AI; repetitive typing, waiting and downloads; AI agent requests and batches; research, learning and non-commercial portfolio purpose; read and comply with Meta terms. Dry native English speech at 1.0x; English typography and mascots composited separately, Lyria music and short r123 SFX added later. Exact source prompts are preserved in source_prompts and the versioned English job."
+    },
+    "alt": {
+      "en": "Muse4AI English film: Andrew Babo at a wooden desk with a microphone, metallic English titles and three mascots",
+      "vi": "Phim tiếng Anh Muse4AI: Andrew Babo trước bàn gỗ có micro, chữ tiếng Anh kim loại và ba mascot"
+    },
+    "generatedAt": "2026-12-02T09:41:00Z",
+    "account": "test",
+    "jobRef": "3dcfb1b4-267d-4f4d-84e2-562d562a50ed"
   }
 ];
 

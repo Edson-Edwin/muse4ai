@@ -116,7 +116,9 @@ describe("Caddy log lines", () => {
     expect(parseCaddyLog('{"level":"info","msg":"serving initial configuration"}')).toEqual({ kind: "started" });
     expect(parseCaddyLog('{"level":"info","logger":"tls.obtain","msg":"obtaining certificate","identifier":"x"}')).toEqual({ kind: "obtaining" });
     expect(parseCaddyLog('{"level":"info","logger":"tls.obtain","msg":"certificate obtained successfully"}')).toEqual({ kind: "obtained" });
-    expect(parseCaddyLog('{"level":"error","msg":"run: loading initial config: listen tcp :443: bind: address already in use"}')).toEqual({ kind: "bind_error" });
+    expect(parseCaddyLog('{"level":"error","msg":"run: loading initial config: listen tcp :443: bind: address already in use"}')).toEqual({ kind: "bind_error", denied: false });
+    // Linux, a port below 1024 without the right to bind it: Caddy's own words.
+    expect(parseCaddyLog('{"level":"error","msg":"run: loading initial config: listen tcp :443: bind: permission denied"}')).toEqual({ kind: "bind_error", denied: true });
     expect(parseCaddyLog('{"level":"error","logger":"tls.obtain","msg":"could not get certificate from issuer","error":"HTTP 429 urn:ietf:params:acme:error:rateLimited - too many certificates"}')).toEqual({
       kind: "cert_error",
       detail: "Let's Encrypt tạm giới hạn cấp chứng chỉ cho tên miền này — app sẽ thử lại sau",
@@ -146,7 +148,7 @@ describe("R36 — layered check (AC-DOM-06)", () => {
     expect(r.online).toBe(true);
   });
   it("refused → port 443 not reachable from outside", () => {
-    expect(evaluateDomain({ ...base, probe: { kind: "error", code: "ECONNREFUSED" } }).steps.cert).toEqual({ state: "fail", detail: "Máy khác chưa tới được cổng 443 — kiểm tường lửa nhà cung cấp và tường lửa Windows" });
+    expect(evaluateDomain({ ...base, probe: { kind: "error", code: "ECONNREFUSED" } }).steps.cert).toEqual({ state: "fail", detail: "Máy khác chưa tới được cổng 443 — kiểm tường lửa nhà cung cấp và tường lửa của máy" });
   });
   it("TLS error → waiting for the certificate (or the explicit Let's Encrypt error)", () => {
     expect(evaluateDomain({ ...base, probe: { kind: "error", code: "ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR" } }).steps.cert).toEqual({ state: "running", detail: "Đang chờ chứng chỉ" });

@@ -1,6 +1,7 @@
 import skillMd from "../agent-kit/muse4ai/SKILL.md?raw";
 import setupMd from "../agent-kit/muse4ai/references/setup.md?raw";
 import toolsMd from "../agent-kit/muse4ai/references/tools.md?raw";
+import employeesMd from "../agent-kit/muse4ai/references/employees.md?raw";
 import workflowsMd from "../agent-kit/muse4ai/references/workflows.md?raw";
 import troubleshootingMd from "../agent-kit/muse4ai/references/troubleshooting.md?raw";
 import { FACTS } from "./facts";
@@ -17,6 +18,7 @@ export const SKILL_SOURCES: Record<SkillFile, string> = {
   "muse4ai/SKILL.md": skillMd,
   "muse4ai/references/setup.md": setupMd,
   "muse4ai/references/tools.md": toolsMd,
+  "muse4ai/references/employees.md": employeesMd,
   "muse4ai/references/workflows.md": workflowsMd,
   "muse4ai/references/troubleshooting.md": troubleshootingMd,
 };

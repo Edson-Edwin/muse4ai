@@ -2,7 +2,7 @@ import type { AppRoute, L } from "./types";
 
 export interface ShotSpec {
   id: string;
-  route: AppRoute | "/onboarding" | `/queue/${string}` | `/library/${string}`;
+  route: AppRoute | "/onboarding" | `/queue/${string}` | `/library/${string}` | `/employees/${string}`;
   /** What must be on screen when the picture is taken (P4 capture script). */
   state: L;
   /** Optional CSS selector to crop to (default: whole window). */
@@ -45,6 +45,18 @@ export const SHOT_CATALOG: ShotSpec[] = [
   { id: "settings-security", route: "/settings/security", state: { en: "Settings › Security.", vi: "Cài đặt › Bảo mật." } },
   { id: "settings-diagnostics", route: "/settings/diagnostics", state: { en: "Settings › Diagnostics.", vi: "Cài đặt › Chẩn đoán." } },
   { id: "settings-about", route: "/settings/about", state: { en: "Settings › About: version, the Updates card and who made the app.", vi: "Cài đặt › Giới thiệu: phiên bản, thẻ Cập nhật và người làm app." } },
+  { id: "employees-team", route: "/employees", state: { en: "Employees › Team with three employees: one idle, one working on a task and one that needs an account.", vi: "Nhân viên › Đội có ba nhân viên: một rảnh, một đang làm việc và một cần tài khoản." } },
+  { id: "employee-create", route: "/employees", state: { en: "Create employee dialog taking the profile from a loose account, with a name and a description typed.", vi: "Hộp thoại Tạo nhân viên lấy hồ sơ từ một tài khoản rời, đã gõ tên và mô tả." } },
+  { id: "employee-page", route: "/employees/sample", state: { en: "One employee's page: status, account and last backup, the Identity, Soul and Memory cards, skills and recent tasks.", vi: "Trang một nhân viên: trạng thái, tài khoản và lần sao lưu, ba thẻ Identity, Soul, Memory, danh sách skill và việc gần đây." } },
+  { id: "task-assign", route: "/employees/sample", state: { en: "Assign a task dialog with the work typed in plain words.", vi: "Hộp thoại Giao việc đã gõ nội dung việc bằng lời thường." } },
+  { id: "task-detail", route: "/employees/sample", state: { en: "A finished task open: its code, the request, the answer, a returned file and the follow-up box.", vi: "Một việc đã xong đang mở: mã việc, yêu cầu, câu trả lời, tệp trả về và ô nhắn tiếp." } },
+  { id: "tasks-all", route: "/employees/tasks", state: { en: "Employees › All tasks with task codes, status chips and who assigned each task.", vi: "Nhân viên › Tất cả việc có mã việc, nhãn trạng thái và người giao từng việc." } },
+  { id: "employee-swap", route: "/employees/sample", state: { en: "Switch account dialog: the target account, the two ways to load the profile and the preview of what will be written.", vi: "Hộp thoại Đổi tài khoản: tài khoản đích, hai cách nạp hồ sơ và phần xem trước những gì sẽ được ghi." } },
+  { id: "employee-swap-history", route: "/employees/sample", state: { en: "An employee's page after a switch, showing the account change history with files written and kept.", vi: "Trang nhân viên sau khi đổi, có lịch sử đổi tài khoản kèm số tệp đã ghi và đã giữ." } },
+  { id: "accounts-employee", route: "/accounts", state: { en: "Accounts with the Employee row on each card and the “Still use for images/video” switch.", vi: "Tài khoản có dòng Nhân viên trên từng thẻ và công tắc “Vẫn dùng để tạo ảnh/video”." } },
+  { id: "settings-api-staff", route: "/settings/api", state: { en: "Create API key dialog with the “Manage employees” scope chosen and its explanation.", vi: "Hộp thoại Tạo khoá API đang chọn quyền “Quản lý nhân viên” kèm lời giải thích." } },
+  { id: "linux-security", route: "/settings/security", state: { en: "Settings › Security on Linux with the notice that this computer has no key store.", vi: "Cài đặt › Bảo mật trên Linux có thông báo máy này không có kho khoá." } },
+  { id: "linux-about", route: "/settings/about", state: { en: "Settings › About on Linux: the experimental Linux build label and the Updates card.", vi: "Cài đặt › Giới thiệu trên Linux: nhãn bản Linux thử nghiệm và thẻ Cập nhật." } },
   { id: "guide-home", route: "/guide", state: { en: "Guide page with chapters and search.", vi: "Trang Hướng dẫn có các chương và ô tìm." } },
   { id: "guide-agent", route: "/guide", state: { en: "Guide article with the For your AI agent panel.", vi: "Bài hướng dẫn có thẻ Cho AI agent." } },
 ];

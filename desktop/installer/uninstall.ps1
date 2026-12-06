@@ -5,7 +5,8 @@
   -Gui: the window Windows Settings › Apps opens (bilingual): keep or remove data, or go back to the kept previous
         version instead; asks a running app to quit the normal way first.
   Messages follow -Lang en|vi; without it, the app's saved language (ui-locale), else English.
-  Only things that point into this install folder are touched (shortcuts, the start-with-Windows entry, its Apps entry).
+  Only things that point into this install folder are touched (shortcuts, the start-with-Windows entry, its Apps entry,
+  and — Build 4.0 — this folder's own `muse4ai` command-line entry on the user's PATH).
 
     powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
     powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -RemoveData
@@ -75,10 +76,46 @@ function Get-UninstallKeyName {
   return "Muse4AI-$hex"
 }
 
+# Same function, same text in install.ps1 (checked by desktop/test/installer-scripts.test.ts).
+function Test-CliRun($p) {
+  # Build 4.0: a `muse4ai` command runs Muse4AI.exe as a plain script host (resources\cli\muse4ai.mjs on its command
+  # line). It holds no data and is not "the app running". A command line we cannot read never counts as one.
+  return [bool]$p.ExecutablePath -and [bool]$p.CommandLine -and ($p.CommandLine -match '\\resources\\cli\\muse4ai\.mjs')
+}
+
+# Same function, same text in install.ps1 (checked by desktop/test/installer-scripts.test.ts).
+function Stop-CliRuns {
+  # A `muse4ai` command still running from this install folder keeps Muse4AI.exe open, which would block replacing
+  # or removing that version. It is ended, never the app: the command keeps nothing that could be lost.
+  $runs = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='Muse4AI.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { (Test-CliRun $_) -and $_.ExecutablePath.StartsWith($InstallRoot + '\', [StringComparison]::OrdinalIgnoreCase) })
+  foreach ($p in $runs) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch {} }
+  if ($runs.Count) { Start-Sleep -Milliseconds 500 }
+}
+
 function Get-RunningApps {
-  # Win32_Process sees the app in every Windows session; an unreadable path counts as running.
+  # Win32_Process sees the app in every Windows session; an unreadable path counts as running. A `muse4ai` command
+  # is not the app (see Test-CliRun).
   return @(Get-CimInstance -ClassName Win32_Process -Filter "Name='Muse4AI.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { -not $_.ExecutablePath -or $_.ExecutablePath.StartsWith($InstallRoot + '\', [StringComparison]::OrdinalIgnoreCase) })
+    Where-Object { (-not $_.ExecutablePath -or $_.ExecutablePath.StartsWith($InstallRoot + '\', [StringComparison]::OrdinalIgnoreCase)) -and -not (Test-CliRun $_) })
+}
+
+function Unregister-CliPath {
+  # The `muse4ai` command line: take this install folder's own bin folder off the user's PATH. An entry of another
+  # copy, and every other entry, stays exactly as it is stored (unexpanded).
+  $bin = Join-Path $InstallRoot 'bin'
+  $envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+  if (-not $envKey) { return }
+  try {
+    $raw = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    if (-not $raw) { return }
+    $entries = @($raw.Split(';') | Where-Object { $_.Trim() })
+    $kept = @($entries | Where-Object { [Environment]::ExpandEnvironmentVariables($_).Trim().TrimEnd('\') -ine $bin })
+    if ($kept.Count -eq $entries.Count) { return }
+    if ($kept.Count) { $envKey.SetValue('Path', ($kept -join ';'), $envKey.GetValueKind('Path')) } else { $envKey.DeleteValue('Path', $false) }
+  } finally { $envKey.Close() }
+  # Same notice as the installer sends: new terminals stop looking in the removed folder.
+  try { [Environment]::SetEnvironmentVariable('MUSE4AI_PATH_NOTICE', '', 'User') } catch {}
 }
 
 function Test-Inside([string]$p) {
@@ -302,6 +339,7 @@ try {
   if (Test-Inside ($srv.Trim().Trim('"').Split('"')[0])) { Remove-Item -Path $clsidKey -Recurse -Force }
 } catch {}
 
+Stop-CliRuns
 $failed = $null
 if (Test-Path $InstallRoot) {
   try { Remove-Item -Recurse -Force $InstallRoot } catch { $failed = $_.Exception.Message }
@@ -310,6 +348,7 @@ if ($failed) {
   if ($busy) { $busy.Close() }
   Stop-With ((T 'Some files could not be removed: {0}. Close Muse4AI and try again.' 'Không xoá được một số tệp: {0}. Hãy đóng Muse4AI rồi thử lại.') -f $failed)
 }
+try { Unregister-CliPath } catch { Say ((T 'Could not take the muse4ai command off PATH: {0} (skipped).' 'Chưa gỡ được lệnh muse4ai khỏi PATH: {0} (bỏ qua).') -f $_.Exception.Message) 'Yellow' }
 # Its Windows Settings › Apps entry, only when that entry belongs to this install folder.
 $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$(Get-UninstallKeyName)"
 try {

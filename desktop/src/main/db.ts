@@ -6,7 +6,7 @@ import path from "node:path";
 export type SqliteModule = typeof import("node:sqlite");
 export type Database = import("node:sqlite").DatabaseSync;
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /** WAL + synchronous=NORMAL: a committed write survives the app process being killed (AC-JOB-04). */
 export const CONNECTION_PRAGMAS = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF; PRAGMA busy_timeout=5000;";
@@ -203,6 +203,53 @@ INSERT INTO proxies_v7(id, label, scheme, host, port, secret_ref, has_auth, heal
   last_tested_at, last_error, created_at, rev FROM proxies;
 DROP TABLE proxies;
 ALTER TABLE proxies_v7 RENAME TO proxies;
+`,
+  // Build 4.0 (spec §1, AC-MIG-01): “Nhân viên Muse”. Additive only — one column on accounts and new tables; nothing
+  // existing is rebuilt. `employees_account` is the rule “one account belongs to one employee” (AC-EMP-03); task
+  // numbers come from AUTOINCREMENT so a code is never handed out twice, even after a task is deleted (AC-TSK-01).
+  8: `
+ALTER TABLE accounts ADD COLUMN media_when_staffed INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE employees(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, handle TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '', avatar INTEGER NOT NULL DEFAULT 0, account_id TEXT,
+  swap_mode TEXT NOT NULL DEFAULT 'merge', auto_swap INTEGER NOT NULL DEFAULT 0,
+  synced_at INTEGER, sync_error TEXT, sync_error_at INTEGER, skipped TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, rev INTEGER NOT NULL);
+CREATE UNIQUE INDEX employees_account ON employees(account_id) WHERE account_id IS NOT NULL;
+CREATE TABLE employee_files(
+  employee_id TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER,
+  PRIMARY KEY(employee_id, path));
+CREATE TABLE employee_snapshots(
+  id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'profile', reason TEXT NOT NULL,
+  account_id TEXT, account_alias TEXT, files TEXT NOT NULL DEFAULT '[]', dirs TEXT NOT NULL DEFAULT '[]',
+  skipped TEXT NOT NULL DEFAULT '[]', file_count INTEGER NOT NULL DEFAULT 0, total_bytes INTEGER NOT NULL DEFAULT 0,
+  swap_id TEXT, created_at INTEGER NOT NULL);
+CREATE INDEX employee_snapshots_emp ON employee_snapshots(employee_id, created_at);
+CREATE TABLE employee_swaps(
+  id TEXT PRIMARY KEY, employee_id TEXT NOT NULL, from_account_id TEXT, from_alias TEXT, to_account_id TEXT NOT NULL,
+  to_alias TEXT NOT NULL, mode TEXT NOT NULL, reason TEXT NOT NULL, state TEXT NOT NULL, step INTEGER NOT NULL DEFAULT 0,
+  source_snapshot_id TEXT, source_age_ms INTEGER, dest_snapshot_id TEXT, written INTEGER NOT NULL DEFAULT 0,
+  deleted INTEGER NOT NULL DEFAULT 0, matched INTEGER NOT NULL DEFAULT 0, kept INTEGER NOT NULL DEFAULT 0,
+  error TEXT, error_path TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, undone_at INTEGER, rev INTEGER NOT NULL);
+CREATE INDEX employee_swaps_emp ON employee_swaps(employee_id, started_at);
+CREATE TABLE employee_tasks(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL, employee_name TEXT NOT NULL, employee_handle TEXT NOT NULL,
+  title TEXT NOT NULL, prompt TEXT NOT NULL, state TEXT NOT NULL, owner_id TEXT, owner_label TEXT,
+  client_request_id TEXT UNIQUE, fingerprint TEXT, turn_count INTEGER NOT NULL DEFAULT 0, account_id TEXT,
+  conversation_id TEXT, job_id TEXT, error TEXT, note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  started_at INTEGER, ended_at INTEGER, rev INTEGER NOT NULL);
+CREATE INDEX employee_tasks_emp ON employee_tasks(employee_id, seq);
+CREATE INDEX employee_tasks_owner ON employee_tasks(owner_id, seq);
+CREATE INDEX employee_tasks_state ON employee_tasks(state);
+CREATE TABLE employee_task_turns(
+  task_seq INTEGER NOT NULL, no INTEGER NOT NULL, message TEXT NOT NULL, state TEXT NOT NULL, job_id TEXT, account_id TEXT,
+  carried INTEGER NOT NULL DEFAULT 0, error TEXT, created_at INTEGER NOT NULL, started_at INTEGER, ended_at INTEGER,
+  PRIMARY KEY(task_seq, no));
+CREATE INDEX employee_task_turns_job ON employee_task_turns(job_id) WHERE job_id IS NOT NULL;
+CREATE TABLE employee_task_events(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, task_seq INTEGER NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL,
+  data TEXT NOT NULL DEFAULT '{}');
+CREATE INDEX employee_task_events_task ON employee_task_events(task_seq, id);
 `,
 };
 

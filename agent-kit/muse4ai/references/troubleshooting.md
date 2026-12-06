@@ -15,3 +15,9 @@
 | `capability_unavailable` on extend | The video's account runs on a path that cannot reach its conversation (an HTTP-made video needs Auto or HTTP; a page-made one needs Auto or UI) | Ask the user to set that account to Auto in Muse4AI › Accounts, then send once more with a new `request_id`. |
 | Video shorter than expected | Muse clips are about 8–10 seconds | Plan several clips and assemble them. |
 | Download link expired | Links last 60 minutes | Call `muse_get_job` again for fresh links. |
+| Task stays `waiting_account` | The employee's Muse account is signed out, out of usage or not attached | Tell the user to sign it in again or switch the employee to another account in Muse4AI › Employees. The task then runs by itself. Never assign it a second time. |
+| `idempotency_conflict` | The `request_id` was already used for a different assignment | Use a new `request_id` for new work; reuse one only to repeat the very same call. |
+| `employee_busy` | The employee is changing account | Wait the seconds in `Retry-After`, then send the same call again. |
+| `insufficient_scope` | The key's permission is too low for that employee or task call | Tell the user which permission is needed (see `employees.md`); do not try other tools to get around it. |
+| A task code answers `not_found` | The task was given by another key, or the code is wrong | Use the code `task_create` returned to you. Do not guess codes. |
+| Task `failed` after it was sent | Muse may already have answered | Ask the user before `task_rerun`; a second answer uses usage again. |

@@ -103,6 +103,15 @@ export function docTemplateProblems(): string[] {
     if (!d.success.en || !d.success.vi) out.push(`${d.slug}: no success check`);
     if (d.troubleshoot.length === 0 && d.related.length === 0) out.push(`${d.slug}: no troubleshooting or related`);
     if (!d.steps.some((s) => s.shot)) out.push(`${d.slug}: no screenshot`);
+    d.steps.forEach((s, i) => {
+      if (!s.table) return;
+      const cols = s.table.head.length;
+      if (cols < 2) out.push(`${d.slug}: step ${i + 1} table needs at least two columns`);
+      if (s.table.rows.length === 0) out.push(`${d.slug}: step ${i + 1} table has no rows`);
+      s.table.rows.forEach((r, j) => {
+        if (r.length !== cols) out.push(`${d.slug}: step ${i + 1} table row ${j + 1} has ${r.length} cells, the head has ${cols}`);
+      });
+    });
     for (const r of d.related) if (!slugs.has(r)) out.push(`${d.slug}: related "${r}" does not exist`);
     if (!CHAPTERS.some((c) => c.id === d.chapter)) out.push(`${d.slug}: unknown chapter ${d.chapter}`);
   }

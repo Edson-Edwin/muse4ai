@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { GatewayClient, MAX_FRAME_PAYLOAD, type GatewayEnv, type SocketLike } from "../src/shared/gateway/client";
+import { GatewayClient, MAX_FRAME_PAYLOAD, vmConnectFirst, type GatewayEnv, type SocketLike } from "../src/shared/gateway/client";
 import { normaliseEvent, normaliseHistory, turnLooksDone, workspacePath } from "../src/shared/gateway/events";
 import { responderHandshake, type Transport } from "../src/shared/gateway/noise";
 import { bytes, concat, decodeFields, fieldBytes, fieldString, fieldVarint, num, str } from "../src/shared/gateway/proto";
@@ -453,6 +453,35 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
       const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["RUNNING"], calls })));
       expect(await c.connect()).toMatchObject({ woke: false });
       expect(calls.some((x) => x.url === "/api/hatch/vm/wake")).toBe(false);
+    });
+    it("UNKNOWN (live 17/11 and 04/12: the socket opens at once, a wake-first wait failed after 90 s) connects without a wake", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["UNKNOWN"], calls })));
+      expect(await c.connect()).toMatchObject({ vmState: "UNKNOWN", woke: false });
+      expect(c.isOpen()).toBe(true);
+      expect(calls.some((x) => x.url === "/api/hatch/vm/wake")).toBe(false);
+    });
+    it("vmConnectFirst: running states, a missing state and UNKNOWN only", () => {
+      for (const s of [undefined, "", "RUNNING", "live", "ready", "UNKNOWN", "unknown"]) expect(vmConnectFirst(s)).toBe(true);
+      for (const s of ["SUSPENDED", "STOPPED", "STARTING", "DISABLED"]) expect(vmConnectFirst(s)).toBe(false);
+    });
+    it("a DISABLED machine (Muse disconnected the account) fails at once as step disabled, without waking, and reads as a checkpoint", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["DISABLED"], calls })));
+      const err = await c.connect().catch((e: unknown) => e);
+      expect(err).toMatchObject({ reason: "connect_failed", detail: { step: "disabled" } });
+      expect(classifyGatewaySignal(200, "disabled", (err as Error).message)).toBe("checkpoint");
+      expect(calls.some((x) => x.url === "/api/hatch/vm/wake" || x.url === "/api/hatch/token")).toBe(false);
+    });
+    it("no HTTP answer at all (dead proxy) fails as step network — not as Muse having no machine — and asks nothing else", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const env = fastClock(fakeGateway({ handler: () => undefined, calls }));
+      const c = new GatewayClient({ ...env, fetch: (url: string) => (calls.push({ url }), Promise.reject(new TypeError("Failed to fetch"))) } as never);
+      const err = await c.connect().catch((e: unknown) => e);
+      expect(err).toMatchObject({ reason: "connect_failed", detail: { step: "network", status: 0 } });
+      expect((err as Error).message).toMatch(/mạng\/proxy/);
+      expect(classifyGatewaySignal(0, "network", (err as Error).message)).toBeNull();
+      expect(calls.map((x) => x.url)).toEqual(["/api/session?vm_state=live"]);
     });
     it("a machine that never wakes fails as connect_failed step wake after 90 s, re-sending the wake every 10 s", async () => {
       const calls: { url: string; body?: string }[] = [];

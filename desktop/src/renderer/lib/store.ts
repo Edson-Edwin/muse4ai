@@ -4,6 +4,7 @@ import { mergeResync, upsertByRev } from "@shared/resync";
 import { nextBusyConversations } from "@shared/chat";
 import type { Account, ApiStatus, Asset, Batch, CapabilityKey, EngineStatus, ExtendChain, Job, Proxy, Settings, Snapshot } from "@shared/types";
 import type { UpdateStatus } from "@shared/updates";
+import type { EmployeeProgress, EmployeeView } from "@shared/employee/types";
 import { t } from "@shared/i18n";
 
 // Renderer state: one snapshot from the main process + batched events (spec §4.6). The renderer never owns business data.
@@ -15,6 +16,8 @@ export interface Toast {
   body?: string;
   route?: string;
   action?: { label: string; run: () => void };
+  /** A notice from the main process as it was written (Vietnamese): shown through t(), so it follows the language. */
+  vi?: { title: string; body?: string };
 }
 
 export interface UiState {
@@ -87,6 +90,8 @@ export function useUi<T>(sel: (s: UiState) => T): T {
 
 // ---------------------------------------------------------------- entity event bus (job/asset lists live in screens)
 type EntityListener = (type: string, payload: unknown) => void;
+/** Events the screens' own paged lists and detail panels follow (the snapshot does not hold these records). */
+const ENTITY_EVENTS: ReadonlySet<string> = new Set(["job", "asset", "chain", "employee", "employee.deleted", "employee.swap", "task", "task.deleted", "task.event"]);
 const entitySubs = new Set<EntityListener>();
 export function onEntity(cb: EntityListener): () => void {
   entitySubs.add(cb);
@@ -137,7 +142,7 @@ export function applyEvents(batch: { type: string; payload: unknown; rev: number
   setState({ lastBeat: Date.now(), connected: true });
   for (const e of batch) {
     const p = e.payload as never;
-    if (resyncDeleted && e.type.endsWith(".deleted")) resyncDeleted.add((p as { id: string }).id);
+    if (resyncDeleted && e.type.endsWith(".deleted") && (p as { id?: string }).id) resyncDeleted.add((p as { id: string }).id);
     switch (e.type) {
       case "account":
         patchSnap((s) => ({ ...s, accounts: upsert(s.accounts, p as Account) }));
@@ -169,6 +174,18 @@ export function applyEvents(batch: { type: string; payload: unknown; rev: number
       case "chain":
         patchSnap((s) => ({ ...s, chains: upsert(s.chains ?? [], p as ExtendChain) }));
         break;
+      // Build 4.0 — employees live in the snapshot (few, shown on several screens); tasks and logs are paged by the screens.
+      case "employee":
+        patchSnap((s) => ({ ...s, employees: upsert(s.employees ?? [], p as EmployeeView) }));
+        break;
+      case "employee.deleted":
+        patchSnap((s) => ({ ...s, employees: (s.employees ?? []).filter((x) => x.id !== (p as { id: string }).id) }));
+        break;
+      case "employee.progress": {
+        const { employeeId, progress } = p as { employeeId: string; progress: EmployeeProgress | null };
+        patchSnap((s) => ({ ...s, employees: (s.employees ?? []).map((x) => (x.id === employeeId ? { ...x, progress } : x)) }));
+        break;
+      }
       case "snapshotCaps":
         patchSnap((s) => ({ ...s, capabilities: p as Record<CapabilityKey, boolean> }));
         break;
@@ -197,9 +214,9 @@ export function applyEvents(batch: { type: string; payload: unknown; rev: number
         break;
       }
       case "notice": {
-        const n = p as { kind: string; title: string; body: string; route: string };
-        const tone = n.kind === "batch_done" || n.kind === "chain_done" ? "ok" : n.kind === "info" ? "info" : "attention";
-        pushToast({ tone, title: n.title, body: n.body, route: n.route }, 8000);
+        const n = p as { kind: string; title: string; body: string; route: string; vi?: { title: string; body?: string } };
+        const tone = n.kind === "batch_done" || n.kind === "chain_done" || n.kind === "task_done" ? "ok" : n.kind === "info" ? "info" : "attention";
+        pushToast({ tone, title: n.title, body: n.body, route: n.route, vi: n.vi }, 8000);
         setState({ live: `${n.title}. ${n.body}` });
         break;
       }
@@ -215,7 +232,7 @@ export function applyEvents(batch: { type: string; payload: unknown; rev: number
         break;
     }
     if (e.type === "job") trackConversationTurn(p as Job);
-    if (e.type === "job" || e.type === "asset" || e.type === "chain") for (const l of entitySubs) l(e.type, p);
+    if (ENTITY_EVENTS.has(e.type)) for (const l of entitySubs) l(e.type, p);
   }
   // capabilities follow account states
   if (batch.some((e) => e.type === "account" || e.type === "account.deleted")) recomputeCapabilities();

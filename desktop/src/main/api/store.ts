@@ -2,6 +2,7 @@ import { API_LOG_MAX_ROWS, API_LOG_RETENTION_DAYS } from "../../shared/api/const
 import { keyPrefix } from "../../shared/api/keys";
 import { TERMINAL } from "../../shared/jobMachine";
 import type { ApiKeyView, ApiRequestLog, ApiScope, JobState } from "../../shared/types";
+import { parseApiScope } from "../../shared/api/scope";
 import type { Database } from "../db";
 
 // Storage for API keys (SHA-256 only, R24) and the request log (no secrets, R31). Same SQLite store, main process only.
@@ -22,7 +23,7 @@ const N = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const mapKey = (r: Row): ApiKeyRow => ({
   id: String(r.id),
   name: String(r.name),
-  scope: r.scope === "generate" ? "generate" : "read",
+  scope: parseApiScope(r.scope),
   tokenSha256: String(r.token_sha256),
   createdAt: Number(r.created_at),
   lastUsedAt: N(r.last_used_at),

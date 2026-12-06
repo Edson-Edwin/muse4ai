@@ -86,4 +86,31 @@ export const GLOSSARY: GlossaryTerm[] = [
       vi: "Danh sách mọi việc — đang chờ, đang chạy, xong hoặc lỗi — kèm hình và prompt.",
     },
   },
+  {
+    id: "employee",
+    term: { en: "Muse employee", vi: "Nhân viên Muse" },
+    match: { en: ["Muse employee", "Muse employees"], vi: ["nhân viên Muse"] },
+    definition: {
+      en: "A named profile in Muse4AI — identity, memory and skills — that works on one of your Muse accounts at a time and keeps them when it moves to another account.",
+      vi: "Một hồ sơ có tên trong Muse4AI — danh tính, bộ nhớ và skill — làm việc trên một tài khoản Muse của bạn tại một thời điểm và mang theo chúng khi sang tài khoản khác.",
+    },
+  },
+  {
+    id: "task-code",
+    term: { en: "Task code", vi: "Mã việc" },
+    match: { en: ["task code", "task codes"], vi: ["mã việc"] },
+    definition: {
+      en: "The short code Muse4AI gives each task of an employee, such as V-0012. You, an agent or the command line find the task by this code.",
+      vi: "Mã ngắn Muse4AI tự đặt cho từng việc của nhân viên, ví dụ V-0012. Bạn, agent hay dòng lệnh đều tìm việc bằng mã này.",
+    },
+  },
+  {
+    id: "loose-account",
+    term: { en: "Loose account", vi: "Tài khoản rời" },
+    match: { en: ["loose account", "loose accounts"], vi: ["tài khoản rời"] },
+    definition: {
+      en: "A Muse account in Muse4AI that is attached to no employee. It takes image and video jobs as before and can be given to an employee.",
+      vi: "Tài khoản Muse trong Muse4AI chưa gắn với nhân viên nào. Nó nhận việc tạo ảnh, video như trước và có thể được gắn cho một nhân viên.",
+    },
+  },
 ];

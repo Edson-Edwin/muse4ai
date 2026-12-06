@@ -46,7 +46,8 @@ export interface CaddyDeps {
   spawn?: SpawnFn;
   processPath?: (pid: number) => Promise<string | null>;
   kill?: (pid: number) => void;
-  portFree?: (port: number) => Promise<boolean>;
+  /** true = free, false = something listens, "denied" = this process may not try (childProc.portFree). */
+  portFree?: (port: number) => Promise<boolean | "denied">;
   /** Tests: back-off and stability window. */
   delaysS?: number[];
   stableMs?: number;
@@ -69,6 +70,7 @@ export class CaddyManager {
   private retryTimer: NodeJS.Timeout | null = null;
   private stableTimer: NodeJS.Timeout | null = null;
   private lastExitReason: string | null = null;
+  private portUnverified = false;
   private logBudget = { windowStart: 0, lines: 0 };
 
   constructor(private d: CaddyDeps) {}
@@ -237,14 +239,17 @@ export class CaddyManager {
     const httpPort = this.d.config?.httpPort ?? 80;
     const httpsFree = await free(httpsPort);
     if (gen !== this.gen) return;
-    if (!httpsFree) {
+    if (httpsFree === false) {
       this.d.log("warn", "port 443 busy — caddy not started", { port: httpsPort });
       this.set({ phase: "error", error: DOMAIN_MSG.port443, port: { state: "fail", detail: DOMAIN_MSG.port443 } });
       return;
     }
-    const httpBusy = !(await free(httpPort));
+    const httpFree = await free(httpPort);
     if (gen !== this.gen) return;
-    const port: PortCheck = httpBusy ? { state: "warn", detail: DOMAIN_MSG.port80 } : { state: "ok", detail: DOMAIN_MSG.portOk };
+    const httpBusy = httpFree === false;
+    // The app may not try these ports itself (Linux, below 1024): Caddy tries, and its own answer decides.
+    this.portUnverified = httpsFree === "denied" || httpFree === "denied";
+    const port: PortCheck = this.portUnverified ? { state: "warn", detail: DOMAIN_MSG.portPrivileged } : httpBusy ? { state: "warn", detail: DOMAIN_MSG.port80 } : { state: "ok", detail: DOMAIN_MSG.portOk };
     const marker = randomBytes(16).toString("hex");
     fs.mkdirSync(this.dataDir, { recursive: true });
     const cfg = buildCaddyfile({ host: run.host, apiPort: run.apiPort, marker, storageDir: this.dataDir, httpBusy, ...this.d.config });
@@ -288,7 +293,9 @@ export class CaddyManager {
     const ev = parseCaddyLog(line);
     switch (ev.kind) {
       case "started":
-        this.set({ phase: "running", error: null });
+        // Caddy is listening, so the ports the app could not try itself are its own now.
+        this.set({ phase: "running", error: null, ...(this.portUnverified ? { port: { state: "ok" as const, detail: DOMAIN_MSG.portOk } } : {}) });
+        this.portUnverified = false;
         this.d.log("info", "caddy running", {});
         if (this.stableTimer) clearTimeout(this.stableTimer);
         this.stableTimer = setTimeout(() => {
@@ -310,7 +317,8 @@ export class CaddyManager {
         this.d.onEvent?.("cert_error");
         break;
       case "bind_error":
-        this.lastExitReason = DOMAIN_MSG.port443;
+        this.lastExitReason = ev.denied ? DOMAIN_MSG.portDenied : DOMAIN_MSG.port443;
+        if (ev.denied) this.set({ port: { state: "fail", detail: DOMAIN_MSG.portDenied } });
         break;
     }
     // Windows Server 2016 cannot set TCP keepalive on accepted sockets: Caddy warns on every new connection,

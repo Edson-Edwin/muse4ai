@@ -21,10 +21,12 @@ export const DOMAIN_MSG = {
   portOk: "Cổng 80 và 443 trống",
   port443: "Cổng 443 đang bị chương trình khác dùng — tắt chương trình đó hoặc chọn Proxy HTTPS có sẵn",
   port80: "Cổng 80 đang bận: chỉ dùng 443",
+  portPrivileged: "App không tự thử được cổng 80 và 443 trên máy này — Caddy sẽ thử khi chạy",
+  portDenied: "Máy không cho Caddy mở cổng 80 và 443 — chạy lệnh cấp quyền ở mục “Việc anh cần làm” rồi tắt và bật lại tên miền",
   certOk: "Chứng chỉ hợp lệ",
   certWaiting: "Đang chờ chứng chỉ",
   certExternal: "Chứng chỉ HTTPS chưa hợp lệ — kiểm proxy HTTPS của anh",
-  unreachable: "Máy khác chưa tới được cổng 443 — kiểm tường lửa nhà cung cấp và tường lửa Windows",
+  unreachable: "Máy khác chưa tới được cổng 443 — kiểm tường lửa nhà cung cấp và tường lửa của máy",
   probeError: (m: string) => `Không gọi thử được: ${m}`,
   appOk: "Trả lời đúng app này",
   otherInstance: "Tên miền đang trỏ tới máy hoặc app khác",
@@ -133,7 +135,8 @@ export type CaddyLogEvent =
   | { kind: "obtaining" }
   | { kind: "obtained" }
   | { kind: "cert_error"; detail: string }
-  | { kind: "bind_error" }
+  /** `denied`: the system refused the port to Caddy (Linux, a port below 1024 without the right to bind it). */
+  | { kind: "bind_error"; denied: boolean }
   | { kind: "log"; level: "info" | "warn" };
 
 export function certErrorText(raw: string): string {
@@ -156,7 +159,7 @@ export function parseCaddyLog(line: string): CaddyLogEvent {
   if (!j || typeof j !== "object") return { kind: "log", level: "info" };
   const msg = String(j.msg ?? "");
   const err = String(j.error ?? "");
-  if (/address already in use|only one usage of each socket address|bind: /i.test(`${msg} ${err}`)) return { kind: "bind_error" };
+  if (/address already in use|only one usage of each socket address|bind: /i.test(`${msg} ${err}`)) return { kind: "bind_error", denied: /permission denied/i.test(`${msg} ${err}`) };
   if (msg === "serving initial configuration") return { kind: "started" };
   if (msg === "obtaining certificate") return { kind: "obtaining" };
   if (msg === "certificate obtained successfully") return { kind: "obtained" };

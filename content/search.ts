@@ -22,7 +22,9 @@ export function buildIndex(locale: Locale): SearchEntry[] {
   for (const d of DOCS) {
     const title = pick(d.title, locale);
     const summary = pick(d.summary, locale);
-    const body = d.steps.map((s) => `${pick(s.title, locale)} ${pick(s.body, locale)}`).join(" ");
+    // A step's reference table is searchable too: a tool or route name typed in the search box finds its article.
+    const cells = (s: (typeof d.steps)[number]) => (s.table ? [...s.table.head, ...s.table.rows.flat()].map((c) => pick(c, locale)).join(" ") : "");
+    const body = d.steps.map((s) => `${pick(s.title, locale)} ${pick(s.body, locale)} ${cells(s)}`).join(" ");
     out.push({ path: `/docs/${d.slug}`, kind: "doc", title, summary, haystack: fold(`${title} ${summary} ${body}`), titleKey: fold(title) });
   }
   for (const a of AGENTS) {

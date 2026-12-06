@@ -1,14 +1,17 @@
-import { Bell, Cable, Copy, FileArchive, FolderOpen, Gauge, Info, ListOrdered, MoreHorizontal, Network, Plug, RefreshCw, Shield, SlidersHorizontal, Trash2, Upload, Unlink } from "lucide-react";
+import { AlertTriangle, Bell, Cable, Copy, FileArchive, FolderOpen, Gauge, Info, ListOrdered, MoreHorizontal, Network, Plug, RefreshCw, Shield, SlidersHorizontal, Trash2, Upload, Unlink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BRAND } from "@shared/brand";
 import { formatBytes, formatDateTime, formatLatency, formatNumber } from "@shared/format";
 import { namesSummary, proxyUsers, usedProxyCount } from "@shared/proxyShare";
 import { proxyEntryWhere, type ProxyImportResult } from "@shared/proxyParse";
 import type { Proxy, Settings as SettingsT } from "@shared/types";
+import type { SecretStore } from "@shared/platform";
 import { Avatar } from "../components/Avatar";
+import { Band } from "../components/EmployeeBits";
 import { Confirm, Menu } from "../components/Overlay";
 import { Button, Empty, IconButton, Pill, SectionTitle, Segmented, Spinner, Switch } from "../components/ui";
 import { act, call } from "../lib/api";
+import { IS_LINUX } from "../lib/platform";
 import { navigate, useRoute } from "../lib/router";
 import { pushToast, useUi } from "../lib/store";
 import { cx } from "../lib/ui";
@@ -97,6 +100,9 @@ function General() {
   const machineDefault = engine.gpuCompositing ? "full" : "light";
   const chosen = s.displayMode === "auto" ? machineDefault : s.displayMode;
   const label = { full: t("Kính đầy đủ"), light: t("Kính nhẹ"), solid: t("Nền đặc") } as const;
+  const autoNote = engine.gpuCompositing
+    ? t("Đang theo mặc định của máy: có GPU tăng tốc nên dùng Kính đầy đủ.")
+    : t("Đang theo mặc định của máy: không có GPU tăng tốc (như máy chủ ảo) nên dùng Kính nhẹ để cuộn mượt.");
   const effective = !engine.osTransparency ? t("Nền đặc (Windows đang tắt hiệu ứng trong suốt)") : label[chosen];
   return (
     <>
@@ -126,16 +132,17 @@ function General() {
           ]}
         />
         <p className="text-sm text-ink-2">
-          {t("{value} Windows bật “Giảm chuyển động” thì avatar đứng yên.", { value: s.displayMode === "auto"
-            ? engine.gpuCompositing
-              ? t("Đang theo mặc định của máy: có GPU tăng tốc nên dùng Kính đầy đủ.")
-              : t("Đang theo mặc định của máy: không có GPU tăng tốc (như máy chủ ảo) nên dùng Kính nhẹ để cuộn mượt.")
-            : t("Windows tắt “Hiệu ứng trong suốt” thì luôn dùng Nền đặc; bật lại sẽ về lựa chọn này.") })}
+          {IS_LINUX
+            ? t("{value} Máy bật “Giảm chuyển động” thì avatar đứng yên.", { value: s.displayMode === "auto" ? autoNote : t("Lựa chọn này được giữ cho các lần mở sau.") })
+            : t("{value} Windows bật “Giảm chuyển động” thì avatar đứng yên.", { value: s.displayMode === "auto" ? autoNote : t("Windows tắt “Hiệu ứng trong suốt” thì luôn dùng Nền đặc; bật lại sẽ về lựa chọn này.") })}
         </p>
       </Card>
       <Card title={t("Khởi động")}>
-        <Row label={t("Mở Muse4AI khi đăng nhập Windows")} hint={t("Mở thu nhỏ dưới khay, tiếp tục hàng chờ.")}>
-          <Switch label={t("Mở khi đăng nhập Windows")} checked={s.launchAtLogin} onChange={(v) => void setSetting("launchAtLogin", v)} />
+        <Row
+          label={IS_LINUX ? t("Mở Muse4AI khi đăng nhập máy") : t("Mở Muse4AI khi đăng nhập Windows")}
+          hint={IS_LINUX ? t("Mở ẩn cửa sổ và tiếp tục hàng chờ. Màn hình không có khay hệ thống thì chạy lại muse4ai để hiện cửa sổ.") : t("Mở thu nhỏ dưới khay, tiếp tục hàng chờ.")}
+        >
+          <Switch label={IS_LINUX ? t("Mở khi đăng nhập máy") : t("Mở khi đăng nhập Windows")} checked={s.launchAtLogin} onChange={(v) => void setSetting("launchAtLogin", v)} />
         </Row>
       </Card>
     </>
@@ -163,20 +170,51 @@ function NotifySettings() {
   const s = useUi((x) => x.snap?.settings);
   if (!s) return null;
   return (
-    <Card title={t("Thông báo Windows")} sub={t("Lô xong, tài khoản cần đăng nhập lại hoặc xác minh, lượt cần anh xem, ổ đĩa sắp đầy.")}>
-      <Row label={t("Hiện thông báo Windows")} hint={t("Khi tắt, thông báo vẫn hiện trong app.")}>
-        <Switch label={t("Thông báo Windows")} checked={s.notifications} onChange={(v) => void setSetting("notifications", v)} />
+    <Card title={IS_LINUX ? t("Thông báo của máy") : t("Thông báo Windows")} sub={t("Lô xong, tài khoản cần đăng nhập lại hoặc xác minh, lượt cần anh xem, ổ đĩa sắp đầy.")}>
+      <Row label={IS_LINUX ? t("Hiện thông báo của máy") : t("Hiện thông báo Windows")} hint={t("Khi tắt, thông báo vẫn hiện trong app.")}>
+        <Switch label={IS_LINUX ? t("Thông báo của máy") : t("Thông báo Windows")} checked={s.notifications} onChange={(v) => void setSetting("notifications", v)} />
       </Row>
     </Card>
   );
 }
 
+const KEY_STORE_NAME: Record<string, string> = { gnome_libsecret: "GNOME Keyring", kwallet: "KWallet", kwallet5: "KWallet", kwallet6: "KWallet" };
+
+/** One line for the list: what protects the saved secrets on this machine. */
+function secretLine(store: SecretStore | undefined): string {
+  if (!IS_LINUX) return t("Mật khẩu proxy được mã hoá bằng Windows (DPAPI), chỉ tài khoản Windows này đọc được.");
+  if (store?.level === "os") return t("Mật khẩu proxy, token đường hầm và khoá ký được mã hoá bằng kho khoá của máy ({backend}); chỉ tài khoản máy này mở được.", { backend: KEY_STORE_NAME[store.backend] ?? store.backend });
+  return t("Mật khẩu proxy, token đường hầm và khoá ký được lưu không mã hoá vì máy không có kho khoá; tệp chỉ tài khoản máy này đọc được.");
+}
+
+/** AC-LNX-03: said plainly when this machine cannot encrypt secrets, or cannot open the ones it saved. */
+function SecretStoreNotice({ store }: { store: SecretStore | undefined }) {
+  if (!store || (store.level === "os" && !store.unreadable)) return null;
+  return (
+    <div className="mb-4 flex flex-col gap-3" data-testid="secret-store-notice">
+      {store.level === "plain" && (
+        <Band tone="attention" icon={<AlertTriangle className="size-4 text-attention-ink" aria-hidden />}>
+          <span className="font-semibold">{t("Máy này không có kho khoá nên bí mật được lưu không mã hoá.")}</span>{" "}
+          {t("Mật khẩu proxy, token đường hầm và khoá ký nằm trong một tệp chỉ tài khoản máy này đọc được. Cài và mở khoá GNOME Keyring hoặc KWallet rồi mở lại Muse4AI: app tự mã hoá những gì đã lưu.")}
+        </Band>
+      )}
+      {store.unreadable > 0 && (
+        <Band tone="danger" icon={<AlertTriangle className="size-4 text-danger-ink" aria-hidden />}>
+          {t("Có {n} bí mật đã lưu không mở được trong phiên này: kho khoá của máy đang khoá, hoặc không phải kho đã dùng lúc lưu. App giữ nguyên chúng, không ghi đè. Mở khoá kho khoá rồi mở lại Muse4AI; nếu không còn mở được thì nhập lại proxy và token đường hầm.", { n: store.unreadable })}
+        </Band>
+      )}
+    </div>
+  );
+}
+
 function SecuritySettings() {
+  const store = useUi((x) => x.snap?.engine?.secretStore);
   return (
     <>
+      <SecretStoreNotice store={store} />
       <Card title={t("Dữ liệu nằm trên máy này")} sub={t("Không có máy chủ hay tài khoản Muse4AI nào cả.")}>
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-2">
-          <li>{t("Mật khẩu proxy được mã hoá bằng Windows (DPAPI), chỉ tài khoản Windows này đọc được.")}</li>
+          <li>{secretLine(store)}</li>
           <li>{t("Phiên đăng nhập Muse nằm trong hồ sơ trình duyệt riêng của từng tài khoản; em không lưu mật khẩu hay mã xác nhận.")}</li>
           <li>{t("Mỗi tài khoản luôn đi qua proxy của nó. Proxy lỗi thì tài khoản dừng, không bao giờ tự đi mạng trực tiếp.")}</li>
           <li>{t("Nhật ký và gói chẩn đoán đã che IP, email, mật khẩu và cookie.")}</li>
@@ -237,17 +275,55 @@ function Diagnostics() {
   );
 }
 
+/** Linux has no installer that swaps the app in place: a new archive is extracted beside the old one and registered. */
+function LinuxManualUpdate() {
+  const cmd = "tar -xzf Muse4AI-*-linux-x64.tar.gz && cd Muse4AI-*-linux-x64 && ./install.sh";
+  return (
+    <details className="group border-t border-line pt-4">
+      <summary className="cursor-pointer select-none text-base text-ink marker:text-ink-3">{t("Cập nhật bản Linux (tar.gz)")}</summary>
+      <div className="mt-3 flex flex-col gap-3">
+        <p className="text-sm leading-relaxed text-ink-2">{t("Bản Linux chưa tự cài bản mới: tải gói mới về rồi đăng ký nó thay cho bản cũ. Dữ liệu, tài khoản và thư viện nằm ngoài thư mục app nên được giữ nguyên.")}</p>
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-2">
+          <li>{t("Tải tệp Muse4AI-…-linux-x64.tar.gz mới cùng tệp .sha256, rồi kiểm bằng lệnh sha256sum -c với tệp .sha256 đó.")}</li>
+          <li>{t("Thoát Muse4AI: chạy ./muse4ai --quit, hoặc chọn Thoát ở biểu tượng khay.")}</li>
+          <li>{t("Chạy lệnh dưới trong thư mục chứa tệp vừa tải: gói được giải nén ra thư mục mới, lối tắt trong menu và lệnh muse4ai trỏ sang bản mới.")}</li>
+        </ol>
+        <div className="flex items-center gap-2">
+          <code className="min-w-0 flex-1 truncate rounded-[10px] bg-ink/5 px-3 py-2 font-mono text-xs text-ink" data-selectable>
+            {cmd}
+          </code>
+          <IconButton
+            label={t("Chép lệnh")}
+            size="sm"
+            onClick={() => {
+              void navigator.clipboard.writeText(cmd);
+              pushToast({ tone: "ok", title: t("Đã chép lệnh") }, 2500);
+            }}
+          >
+            <Copy className="size-4" />
+          </IconButton>
+        </div>
+      </div>
+    </details>
+  );
+}
+
 function About() {
   const engine = useUi((x) => x.snap?.engine);
   const cmd = `powershell -ExecutionPolicy Bypass -File .\\install.ps1`;
   return (
     <>
-      <Card title={BRAND.name} sub={t("Phiên bản {version} · bản cài thử nghiệm, chưa ký số", { version: engine?.version ?? "" })}>
+      <Card title={BRAND.name} sub={IS_LINUX ? t("Phiên bản {version} · bản Linux thử nghiệm", { version: engine?.version ?? "" }) : t("Phiên bản {version} · bản cài thử nghiệm, chưa ký số", { version: engine?.version ?? "" })}>
         <p className="text-sm font-medium text-ink-2">{t("Cầu nối AI agent — dùng được với Muse")}</p>
-        <p className="text-sm leading-relaxed text-ink-2">{t("Tạo ảnh và video qua Muse trên Windows: nhiều tài khoản, mỗi tài khoản đi qua proxy của nó, hàng chờ bền vững và thư viện trên máy.")}</p>
+        <p className="text-sm leading-relaxed text-ink-2">
+          {IS_LINUX
+            ? t("Tạo ảnh và video qua Muse trên Linux: nhiều tài khoản, mỗi tài khoản đi qua proxy của nó, hàng chờ bền vững và thư viện trên máy.")
+            : t("Tạo ảnh và video qua Muse trên Windows: nhiều tài khoản, mỗi tài khoản đi qua proxy của nó, hàng chờ bền vững và thư viện trên máy.")}
+        </p>
       </Card>
       {/* Updates sit right under the version so a waiting update is seen without scrolling. */}
       <UpdateCard>
+        {IS_LINUX ? <LinuxManualUpdate /> : (
         <details className="group border-t border-line pt-4">
           <summary className="cursor-pointer select-none text-base text-ink marker:text-ink-3">{t("Cài thủ công (EXE hoặc ZIP)")}</summary>
           <div className="mt-3 flex flex-col gap-3">
@@ -277,6 +353,7 @@ function About() {
         </div>
           </div>
         </details>
+        )}
       </UpdateCard>
       <MakerCard />
       <Card title={t("Mã nguồn mở và ghi công")} sub={t("Danh sách đọc từ cùng nguồn với trang Mã mở trên website.")}>
@@ -301,6 +378,7 @@ function About() {
 
 // ------------------------------------------------------------------------------------------------ S08
 export function ProxySettings({ compact }: { compact?: boolean }) {
+  const plainStore = useUi((x) => x.snap?.engine?.secretStore?.level === "plain");
   const proxies = useUi((x) => x.snap?.proxies ?? []);
   const accounts = useUi((x) => x.snap?.accounts ?? []);
   const [text, setText] = useState("");
@@ -329,7 +407,9 @@ export function ProxySettings({ compact }: { compact?: boolean }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-md font-semibold text-ink">{t("Nhập proxy")}</h2>
-            <p className="mt-1 text-sm text-ink-2">{t("Mỗi dòng một proxy (hoặc dán nguyên chuỗi cách nhau bằng dấu cách): host:port:user:pass hoặc http://user:pass@host:port. Mật khẩu được mã hoá trên máy.")}</p>
+            <p className="mt-1 text-sm text-ink-2">{plainStore
+                ? t("Mỗi dòng một proxy (hoặc dán nguyên chuỗi cách nhau bằng dấu cách): host:port:user:pass hoặc http://user:pass@host:port. Máy này không có kho khoá nên mật khẩu được lưu không mã hoá, trong tệp chỉ tài khoản máy này đọc được.")
+                : t("Mỗi dòng một proxy (hoặc dán nguyên chuỗi cách nhau bằng dấu cách): host:port:user:pass hoặc http://user:pass@host:port. Mật khẩu được mã hoá trên máy.")}</p>
           </div>
         </div>
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={compact ? 4 : 5} placeholder={"proxy.example.com:8080:user:pass\nsocks5://user:pass@10.0.0.2:1080"} aria-label={t("Danh sách proxy")} className="mt-3 w-full resize-none rounded-[12px] border border-line-strong bg-surface p-3 font-mono text-sm text-ink placeholder:text-ink-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" spellCheck={false} />

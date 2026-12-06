@@ -11,6 +11,7 @@ import { SHOT_IDS } from "./shotCatalog";
 import { SHOTS } from "./shots";
 import { createHash } from "node:crypto";
 import { MEDIA } from "./media";
+import { HOME } from "./copy";
 import { OG_IMAGES } from "./og";
 import { STATIC_PAGES } from "./pages";
 import { LATEST_RELEASE, RELEASES } from "./site";
@@ -207,6 +208,20 @@ describe("content: use cases", () => {
 });
 
 describe("content: sample media (P5)", () => {
+  it("English homepage uses its separate approved English film", () => {
+    const film = MEDIA.find((m) => m.id === HOME.filmMedia.en);
+    expect(film?.id).toBe("brand-film-en");
+    expect(film?.url).toMatch(/\/brand-film-en\.mp4$/);
+    expect(film?.durationS).toBe(33);
+  });
+
+  it("Vietnamese homepage preserves the original Vietnamese film", () => {
+    const film = MEDIA.find((m) => m.id === HOME.filmMedia.vi);
+    expect(film?.id).toBe("brand-film");
+    expect(film?.url).toBe("/__l5e/assets-v1/c77cf21b-5ef3-48c0-9041-b9e9a58ed0fe/brand-film.mp4");
+    expect(film?.durationS).toBe(29);
+  });
+
   type LedgerEntry = { kind: string; account: string; job_id: string; status: string; published?: { file: string; sha256: string } };
   const ledger = JSON.parse(readFileSync(path.join(ROOT, "docs/build-3.0/evidence/media/ledger.json"), "utf8")) as Record<string, LedgerEntry>;
   const pointer = (url: string) => {

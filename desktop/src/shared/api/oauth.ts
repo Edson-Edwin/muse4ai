@@ -1,3 +1,4 @@
+import { widestScope } from "./scope";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { t } from "../i18n";
 
@@ -10,17 +11,20 @@ export const OAUTH_CODE_TTL_S = 300; // an authorization code is single-use and 
 export const OAUTH_CONSENT_TTL_S = 600; // a pending approval shown in the app window
 export const OAUTH_CONSENT_TRIES_MAX = 5; // wrong codes before the request dies
 export const OAUTH_CLIENT_MAX = 50; // registered apps (dynamic registration is open, so this is capped)
+export const OAUTH_CLIENT_IDLE_S = 600; // a registration this old that holds no approval and waits for none may make room for a new one
 export const OAUTH_CLIENT_NAME_MAX = 60;
 export const OAUTH_REFRESH_GRACE_S = 60; // a rotated refresh token still works this long (a client that retried)
 
 /** Scopes this app understands. Unknown scopes a client asks for are shown but grant nothing. */
-export const OAUTH_SCOPES = ["read", "generate"] as const;
+export const OAUTH_SCOPES = ["read", "generate", "staff"] as const;
 export type OAuthScope = (typeof OAUTH_SCOPES)[number];
 
 /** What an approved connection may do, in the words a consent screen shows (Vietnamese source; the catalog carries English). */
 export const SCOPE_LABEL: Record<OAuthScope, string> = {
   read: "Xem thư viện, hàng chờ và trạng thái tài khoản",
   generate: "Tạo ảnh, video, trả lời và kéo dài video",
+  // Build 4.0 AC-API-04 — said in plain words: this one reaches the employees' memory and their accounts.
+  staff: "Quản lý nhân viên: đọc và sửa bộ nhớ, đổi tài khoản",
 };
 
 export const OAUTH_GRANT_TYPES = ["authorization_code", "refresh_token"] as const;
@@ -139,9 +143,9 @@ export function unknownScopes(raw: string | null | undefined): string[] {
     .filter((s) => s && !OAUTH_SCOPES.includes(s as OAuthScope));
 }
 
-/** The API scope a connection gets: `generate` implies read, like an API key. */
-export function apiScopeOf(scopes: OAuthScope[]): "read" | "generate" {
-  return scopes.includes("generate") ? "generate" : "read";
+/** The API scope a connection gets: read ⊂ generate ⊂ staff, like an API key. */
+export function apiScopeOf(scopes: readonly string[]): "read" | "generate" | "staff" {
+  return widestScope(scopes);
 }
 
 // ---------------------------------------------------------------- request shapes

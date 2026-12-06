@@ -1,5 +1,7 @@
+import type { ApiScope } from "../../../shared/types";
 import {
   OAUTH_ACCESS_TTL_S,
+  OAUTH_CLIENT_IDLE_S,
   OAUTH_CLIENT_MAX,
   OAUTH_CODE_TTL_S,
   OAUTH_CONSENT_TTL_S,
@@ -18,6 +20,7 @@ import {
   redirectAllowed,
   scopeText,
   validRedirectUri,
+  OAUTH_SCOPES,
   type OAuthScope,
 } from "../../../shared/api/oauth";
 import { tl, type Locale } from "../../../shared/i18n";
@@ -103,7 +106,6 @@ export class OAuthService {
   // ---------------------------------------------------------------- registration (RFC 7591)
   register(body: unknown): Record<string, unknown> {
     const o = (body ?? {}) as Record<string, unknown>;
-    if (this.d.store.activeClientCount() >= OAUTH_CLIENT_MAX) bad(400, "invalid_client_metadata", `Muse4AI này đã đủ ${OAUTH_CLIENT_MAX} ứng dụng — ngắt kết nối một ứng dụng trong Cài đặt › API & agent`);
     const raw = Array.isArray(o.redirect_uris) ? o.redirect_uris.filter((u): u is string => typeof u === "string") : [];
     if (raw.length === 0) bad(400, "invalid_redirect_uri", "redirect_uris phải là mảng không rỗng gồm URL https hoặc http trên máy này");
     if (raw.length > 10) bad(400, "invalid_redirect_uri", "Mỗi ứng dụng tối đa 10 URL quay về");
@@ -111,6 +113,16 @@ export class OAuthService {
     for (const u of uris) if (!validRedirectUri(u)) bad(400, "invalid_redirect_uri", "URL quay về không được chấp nhận (cần https, hoặc http trên máy này)");
     const grantTypes = Array.isArray(o.grant_types) && o.grant_types.length ? o.grant_types.filter((g): g is string => typeof g === "string" && GRANTS_ALLOWED.has(g)) : ["authorization_code", "refresh_token"];
     if (grantTypes.length === 0) bad(400, "invalid_client_metadata", "grant_types phải có authorization_code hoặc refresh_token");
+    const now = this.d.now();
+    if (this.d.store.activeClientCount() >= OAUTH_CLIENT_MAX) {
+      // Anyone who reaches the API can register, and only connected apps are listed in the window — so registrations
+      // that never got an approval, or whose approval ran out, must not fill the list for good: the one unused longest
+      // makes room. It is full only when every place is held by an app that is connected or is asking right now.
+      const stale = this.d.store.staleClient(now, now - OAUTH_CLIENT_IDLE_S * 1000);
+      if (!stale) bad(400, "invalid_client_metadata", `Muse4AI này đã đủ ${OAUTH_CLIENT_MAX} ứng dụng — ngắt kết nối một ứng dụng trong Cài đặt › API & agent`);
+      this.d.store.deleteClient(stale.id);
+      this.d.log("info", "oauth registration dropped to make room", { clientId: stale.id, name: stale.name });
+    }
     const id = `oc_${opaque(12)}`;
     const row = this.d.store.insertClient({
       id,
@@ -118,7 +130,7 @@ export class OAuthService {
       redirectUris: uris,
       scope: [...parseScopes(typeof o.scope === "string" ? o.scope : null)],
       grantTypes,
-      now: this.d.now(),
+      now,
     });
     this.d.log("info", "oauth client registered", { clientId: row.id, name: row.name, uris: row.redirectUris.length });
     return {
@@ -180,7 +192,7 @@ export class OAuthService {
       id: c.id,
       clientName: c.clientName,
       redirectHost: originOf(c.redirectUri) ?? c.redirectUri.slice(0, 80),
-      scopes: c.scope.filter((s): s is OAuthScope => (["read", "generate"] as string[]).includes(s)),
+      scopes: c.scope.filter((s): s is OAuthScope => (OAUTH_SCOPES as readonly string[]).includes(s)),
       pairing: c.pairing,
       expiresAt: c.expiresAt,
       triesLeft: Math.max(0, OAUTH_CONSENT_TRIES_MAX - c.tries),
@@ -196,6 +208,8 @@ export class OAuthService {
     decision: string,
     pairing: string | null,
     locale: Locale,
+    /** Build 4.0 AC-API-04 — `staff` is granted only when the user ticked its own box on the page. */
+    grant: { staff?: boolean } = {},
   ): { redirect: string; decision: "approve" | "deny" } {
     const now = this.d.now();
     const consent = this.d.store.getConsent(consentId);
@@ -222,18 +236,19 @@ export class OAuthService {
     }
     if (!this.d.store.decideConsent(consent.id, "approve", now)) bad(400, "invalid_request", "Yêu cầu kết nối này đã được trả lời");
     const code = opaque(32);
+    const granted = consent.scope.filter((s) => s !== "staff" || grant.staff === true);
     this.d.store.insertCode({
       id: `ac_${opaque(10)}`,
       clientId: consent.clientId,
       redirectUri: consent.redirectUri,
-      scope: consent.scope,
+      scope: granted,
       codeSha256: digest(code),
       challenge: consent.challenge,
       method: consent.method,
       now,
       expiresAt: now + OAUTH_CODE_TTL_S * 1000,
     });
-    this.d.log("info", "oauth approved", { clientId: consent.clientId, consentId: consent.id, scopes: consent.scope });
+    this.d.log("info", "oauth approved", { clientId: consent.clientId, consentId: consent.id, scopes: granted });
     const u = new URL(consent.redirectUri);
     u.searchParams.set("code", code);
     if (consent.state) u.searchParams.set("state", consent.state);
@@ -360,7 +375,19 @@ export class OAuthService {
     if (!row || row.revokedAt !== null) return null;
     const client = this.d.store.getClient(v.claims.client_id);
     if (!client || client.revokedAt !== null) return null;
-    return { id: client.id, name: client.name, scope: apiScopeOf(row.scope as OAuthScope[]), oauth: true };
+    return { id: client.id, name: client.name, scope: apiScopeOf(row.scope), oauth: true };
+  }
+
+  /**
+   * What a connected app may do now, for a signed link made for it (a link carries no token): the widest scope among
+   * its approvals that are neither revoked nor expired; null when the app is gone or holds none.
+   */
+  subject(clientId: string, now = this.d.now()): { scope: ApiScope } | null {
+    const client = this.d.store.getClient(clientId);
+    if (!client || client.revokedAt !== null) return null;
+    const live = this.d.store.activeTokensForClient(clientId).filter((t) => t.expiresAt > now);
+    if (!live.length) return null;
+    return { scope: apiScopeOf(live.flatMap((t) => t.scope)) };
   }
 
   /** The user closes a waiting request from the app window without answering it. */
@@ -371,18 +398,28 @@ export class OAuthService {
   }
 
   // ---------------------------------------------------------------- app-facing views
+  /**
+   * The connected apps: those the user approved, has not removed, and whose approval is still good (a token that is
+   * neither revoked nor expired). An app that only registered, is still waiting for an answer, was refused, or was
+   * silent until its approval ran out is not connected and is not listed. `scope` is what the user granted — never
+   * what the app asked for when it registered — so an app approved without the staff box is not shown with it.
+   */
   clients(now = this.d.now()): ClientView[] {
-    return this.d.store
-      .listClients()
-      .filter((c) => c.revokedAt === null)
-      .map((c) => ({
+    const out: ClientView[] = [];
+    for (const c of this.d.store.listClients()) {
+      if (c.revokedAt !== null) continue;
+      const live = this.d.store.activeTokensForClient(c.id).filter((t2) => t2.expiresAt > now);
+      if (!live.length) continue;
+      out.push({
         id: c.id,
         name: c.name,
-        scope: c.scope,
+        scope: OAUTH_SCOPES.filter((s) => live.some((t2) => t2.scope.includes(s))),
         createdAt: c.createdAt,
         lastUsedAt: c.lastUsedAt,
-        activeTokens: this.d.store.activeTokensForClient(c.id).filter((t2) => t2.revokedAt === null && t2.expiresAt > now).length,
-      }));
+        activeTokens: live.length,
+      });
+    }
+    return out;
   }
 
   revokeClient(id: string, now = this.d.now()): boolean {

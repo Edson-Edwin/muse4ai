@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowRightToLine, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allowedActions } from "@shared/jobMachine";
+import { isTaskTurnRequest } from "@shared/employee/tasks";
 import { formatNumber } from "@shared/format";
 import type { Account, Job, JobKind, JobState } from "@shared/types";
 import { Confirm } from "../components/Overlay";
@@ -194,7 +195,8 @@ export function Queue() {
 
   const selJobs = list.items.filter((j) => selected.has(j.id));
   const canCancel = selJobs.filter((j) => ["queued", "held", "retry_wait", "preparing", "needs_review"].includes(j.state));
-  const canRetry = selJobs.filter((j) => allowedActions(j.state, { errorClass: j.errorClass }).includes("retry") || j.state === "cancelled");
+  // A turn of an employee's task is never re-sent from here (AC-TSK-06): it is left out rather than refused one by one.
+  const canRetry = selJobs.filter((j) => !isTaskTurnRequest(j.clientRequestId) && (allowedActions(j.state, { errorClass: j.errorClass }).includes("retry") || j.state === "cancelled"));
   const canPrio = selJobs.filter((j) => j.state === "queued");
 
   const bulk = async (cmd: string, jobs: Job[], label: string) => {

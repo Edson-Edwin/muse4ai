@@ -19,6 +19,13 @@ const rowSchema = z.object({
   error: z.string().nullable(),
 });
 const batchSettings = z.object({ kind, mode, accountPref, repeat: z.number().int().min(1).max(4) });
+// Build 4.0 — employees and their tasks. Main re-checks every rule (names, limits, scope); these only bound sizes.
+const taskState = z.enum(["queued", "running", "waiting_account", "done", "failed", "cancelled"]);
+const applyMode = z.enum(["merge", "clean"]);
+const taskCode = z.string().min(1).max(20);
+const profilePath = z.string().min(1).max(600);
+/** 32 000 characters may take up to twice as many UTF-16 units: the shared validator counts characters (AC-TSK-01). */
+const taskText = z.string().max(64_000);
 const jobState = z.enum(["queued", "held", "preparing", "submitting", "submitted", "generating", "downloading", "download_retry", "retry_wait", "needs_review", "completed", "failed", "cancelled"]);
 
 export const COMMANDS = {
@@ -86,7 +93,9 @@ export const COMMANDS = {
   "reference.addBytes": z.object({ data: z.string().max(40_000_000), name: z.string().max(300).optional() }),
   "reference.fromAsset": z.object({ assetId: id }),
 
-  "account.add": z.object({ alias: z.string().max(100), avatar: z.number().int().min(0).max(7), proxyId: z.string().max(100).nullable().optional() }),
+  "account.add": z.object({ alias: z.string().max(100), avatar: z.number().int().min(0).max(7), proxyId: z.string().max(100).nullable().optional(), mediaWhenStaffed: z.boolean().optional() }),
+  /** AC-ROT-03 — “Vẫn dùng để tạo ảnh/video” on an account's card. */
+  "account.setMediaWhenStaffed": z.object({ id, on: z.boolean() }),
   "account.rename": z.object({ id, alias: z.string().max(100), avatar: z.number().int().min(0).max(7).optional() }),
   "account.remove": z.object({ id, force: z.boolean().optional() }),
   "account.pause": z.object({ id }),
@@ -196,7 +205,7 @@ export const COMMANDS = {
   "api.setDomain": z.object({ enabled: z.boolean(), host: z.string().max(300).optional(), proxy: z.enum(["managed", "external"]).optional(), confirmInternet: z.boolean().optional() }),
   "api.domainRetry": z.object({}),
   "api.domainCheck": z.object({}),
-  "api.createKey": z.object({ name: z.string().min(1).max(80), scope: z.enum(["generate", "read"]) }),
+  "api.createKey": z.object({ name: z.string().min(1).max(80), scope: z.enum(["generate", "read", "staff"]) }),
   "api.revokeKey": z.object({ id: z.string().min(1).max(40) }),
   "api.revokeClient": z.object({ id: z.string().min(1).max(64) }),
   "api.dismissConsent": z.object({ id: z.string().min(1).max(64) }),
@@ -206,7 +215,37 @@ export const COMMANDS = {
   "skill.info": z.object({}),
   "skill.install": z.object({ replace: z.boolean() }),
   "skill.saveZip": z.object({}),
+
+  // Build 4.0 — Nhân viên Muse (screens S1–S6): the same services REST, MCP and the command line use.
+  "employee.detail": z.object({ id }),
+  "employee.create": z.object({ name: z.string().max(200), description: z.string().max(2000).optional(), avatar: z.number().int().min(0).max(7).optional(), accountId: id.nullable().optional() }),
+  "employee.importZip": z.object({ name: z.string().max(200).optional() }),
+  "employee.update": z.object({ id, name: z.string().max(200).optional(), handle: z.string().max(100).optional(), description: z.string().max(2000).optional(), avatar: z.number().int().min(0).max(7).optional(), swapMode: applyMode.optional(), autoSwap: z.boolean().optional() }),
+  "employee.remove": z.object({ id, confirmName: z.string().max(200) }),
+  "employee.detach": z.object({ id }),
+  "employee.sync": z.object({ id }),
+  "employee.readFile": z.object({ id, path: profilePath }),
+  "employee.writeFile": z.object({ id, path: profilePath, text: z.string().max(4_500_000), baseSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional() }),
+  "employee.restore": z.object({ id, snapshotId: id }),
+  "employee.exportZip": z.object({ id, snapshotId: id.nullable().optional() }),
+  "employee.previewSwap": z.object({ id, toAccountId: id, mode: applyMode.optional() }),
+  "employee.swap": z.object({ id, toAccountId: id, mode: applyMode.optional(), confirmAlias: z.string().max(200).optional() }),
+  "employee.retrySwap": z.object({ swapId: id }),
+  "employee.undoSwap": z.object({ swapId: id }),
+  "task.list": z.object({ employee: z.string().max(200).optional(), states: z.array(taskState).max(6).optional(), before: taskCode.optional(), code: z.string().max(20).optional(), limit: z.number().int().min(1).max(200).optional() }),
+  "task.detail": z.object({ code: taskCode }),
+  "task.assign": z.object({ employee: z.string().min(1).max(200), prompt: taskText, title: z.string().max(400).optional(), clientRequestId: z.string().min(8).max(100) }),
+  "task.reply": z.object({ code: taskCode, message: taskText }),
+  "task.rerun": z.object({ code: taskCode }),
+  "task.cancel": z.object({ code: taskCode }),
+  "task.remove": z.object({ code: taskCode }),
   "__test.freeze": z.object({ ms: z.number().int().min(1).max(30000) }),
+  /**
+   * Build 4.0 E2E: the next `times` calls of one command answer late and/or with an error, so the screens' slow and
+   * failed states can be reached. Without `times` it only reads; the answer is how often the command was called since
+   * it was last set.
+   */
+  "__test.ipc": z.object({ cmd: z.string().min(1).max(64), times: z.number().int().min(0).max(100).optional(), delayMs: z.number().int().min(0).max(60_000).optional(), fail: z.string().min(1).max(200).optional() }),
   "__test.script": z.object({ accountId: id, steps: z.array(z.record(z.string(), z.unknown())).max(20) }),
   "__test.metrics": z.object({}),
   "__test.trayQuit": z.object({}),
@@ -229,6 +268,29 @@ export const COMMANDS = {
     replyText: z.string().max(100_000).optional(),
     /** Files the fake Muse returns with every answer on this account (E2E of chat outputs). */
     replyFiles: z.array(z.object({ name: z.string().min(1).max(200), mime: z.string().min(1).max(100), text: z.string().max(100_000) })).max(5).optional(),
+  }),
+  /** Build 4.0 E2E: put files into (or take them out of) the fake Muse home folder of an account; answers every path it holds. */
+  "__test.museFs": z.object({
+    accountId: id,
+    files: z.array(z.object({ path: z.string().min(1).max(400), text: z.string().max(200_000) })).max(60).optional(),
+    drop: z.array(z.string().min(1).max(400)).max(60).optional(),
+    /** Paths whose text the answer should carry (read-back of what a change of account wrote). */
+    read: z.array(z.string().min(1).max(400)).max(60).optional(),
+    /** Answers the fake Muse gets wrong on purpose (a write that fails, a read with no reply), to reach “Thử lại”. */
+    faults: z
+      .array(
+        z.object({
+          route: z.enum(["list", "stat", "write", "delete", "read", "raw"]),
+          path: z.string().min(1).max(400).optional(),
+          status: z.number().int().min(100).max(599).nullable().optional(),
+          lost: z.boolean().optional(),
+          applied: z.boolean().optional(),
+          times: z.number().int().min(1).max(50).optional(),
+          skip: z.number().int().min(0).max(50).optional(),
+        }),
+      )
+      .max(10)
+      .optional(),
   }),
   "__test.vibes": z.object({ accountId: id, steps: z.array(z.record(z.string(), z.unknown())).max(20).optional(), me: z.array(z.unknown()).max(10).optional() }),
   /** Build 3.2 E2E: show the account's real Muse window (the takeover path) on a page, hide it, read or close its extra pages. */

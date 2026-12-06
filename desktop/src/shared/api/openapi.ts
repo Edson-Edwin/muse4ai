@@ -1,6 +1,7 @@
 import { BRAND } from "../brand";
 import { REF_MAX_PER_JOB } from "../constants";
 import { API_BUCKETS, API_CHAT_JSON_MAX_BYTES, API_JSON_MAX_BYTES, API_LIST_MAX, API_UNFINISHED_PER_KEY, API_UPLOAD_MAX_BYTES, API_WAIT_MAX_S } from "./constants";
+import { staffPaths, staffSchemas } from "./openapiStaff";
 
 // OpenAPI 3.1 description of the REST API (spec §4.8). Served at GET /v1/openapi.json without a key.
 
@@ -12,7 +13,7 @@ const STATUS_TEXT: Record<number, string> = {
   401: "Missing, wrong or revoked API key (invalid_api_key)",
   403: "Insufficient scope / browser origin / network / bad signed link",
   404: "Not found (or not created by this key)",
-  409: "Job / chain cannot be cancelled, the video cannot be extended (source_not_extendable), or its conversation is busy (conversation_busy)",
+  409: "Job / chain / task cannot be changed in its state (conflict), the video cannot be extended (source_not_extendable), its conversation is busy (conversation_busy), the employee is busy (employee_busy), has no usable account (no_account / account_unavailable), or the Idempotency-Key was used with other content (idempotency_conflict)",
   410: "File deleted or moved on the PC",
   413: "Body too large",
   415: "Unsupported media type",
@@ -20,22 +21,28 @@ const STATUS_TEXT: Record<number, string> = {
   421: "Unknown Host header",
   422: "Idempotency-Key reused with different content",
   429: "Rate limited / queue full / too many waits (see Retry-After)",
+  502: "The employee's Muse account refused a file call, or what was read back differs from what was written (account_unavailable)",
 };
 
-export function openApiDocument(version: string): Record<string, unknown> {
+/** `staff` false = the app runs without employees: their routes do not exist and are not described. */
+export function openApiDocument(version: string, staff = true): Record<string, unknown> {
   return {
     openapi: "3.1.0",
     info: {
       title: `${BRAND.name} agent API`,
       version,
       description:
-        BRAND.tagline + ". Queue Meta Muse image/video generations on the user's Windows PC. Jobs are asynchronous: POST /v1/jobs returns 202 with job ids; poll GET /v1/jobs/{id}?wait=… until status is final, then download outputs[].download_url. Longer videos: check GET /v1/status → capabilities (muse.video.extend), then POST /v1/assets/{id}/extend with a video output of this key — or, for a Muse video, POST /v1/conversations/{conversation_id}/extend with outputs[].conversation_id, which continues that Muse conversation's latest video — and wait with GET /v1/extend-chains/{id}?wait=…. Muse continues the video inside its own conversation and returns one cumulative MP4 per step (≤ 6 steps, target ≤ 60 s). The length gained per step is not guaranteed and every step uses one generation of the owner account. A failed job with error.code PROVIDER_ERROR means Muse reported a technical failure (nothing was made): retry once later, not in a loop. Generic bridge (Hỏi đáp): POST /v1/jobs with {kind:\"chat\", prompt, attachments?, conversation_id?} sends the prompt to Muse verbatim and returns exactly what Muse returns — result.text, every attached file in outputs[], conversation_id and the path used (http/ui). Muse4AI does not verify content. All jobs on one Muse account share that account's Muse memory and history; to keep agents apart use separate accounts and turn Muse memory off manually. All errors use RFC 9457 problem+json with a stable `code`. MCP is available at POST /mcp (muse_chat for the generic bridge).",
+        BRAND.tagline + ". Queue Meta Muse image/video generations on the user's Windows PC. Jobs are asynchronous: POST /v1/jobs returns 202 with job ids; poll GET /v1/jobs/{id}?wait=… until status is final, then download outputs[].download_url. Longer videos: check GET /v1/status → capabilities (muse.video.extend), then POST /v1/assets/{id}/extend with a video output of this key — or, for a Muse video, POST /v1/conversations/{conversation_id}/extend with outputs[].conversation_id, which continues that Muse conversation's latest video — and wait with GET /v1/extend-chains/{id}?wait=…. Muse continues the video inside its own conversation and returns one cumulative MP4 per step (≤ 6 steps, target ≤ 60 s). The length gained per step is not guaranteed and every step uses one generation of the owner account. A failed job with error.code PROVIDER_ERROR means Muse reported a technical failure (nothing was made): retry once later, not in a loop. Generic bridge (Hỏi đáp): POST /v1/jobs with {kind:\"chat\", prompt, attachments?, conversation_id?} sends the prompt to Muse verbatim and returns exactly what Muse returns — result.text, every attached file in outputs[], conversation_id and the path used (http/ui). Muse4AI does not verify content. All jobs on one Muse account share that account's Muse memory and history; to keep agents apart use separate accounts and turn Muse memory off manually. All errors use RFC 9457 problem+json with a stable `code`. MCP is available at POST /mcp (muse_chat for the generic bridge)." +
+        (staff
+          ? " Employees (Nhân viên): GET /v1/employees lists named Muse workers that keep their identity, memory and skills across accounts. POST /v1/tasks {employee, prompt} gives one a task, GET /v1/tasks/{code}/wait waits for the answer, POST /v1/tasks/{code}/messages continues it. Scopes: read ⊂ generate ⊂ staff; reading or editing an employee's files, changing its account and export/import need the staff scope."
+          : ""),
     },
     servers: [{ url: "/" }],
     security: [{ bearer: [] }],
     components: {
       securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "API key msk_… created in Muse4AI › Settings › API & agents" } },
       schemas: {
+        ...(staff ? staffSchemas() : {}),
         Problem: {
           type: "object",
           required: ["type", "title", "status", "detail", "code", "request_id"],
@@ -324,6 +331,7 @@ export function openApiDocument(version: string): Record<string, unknown> {
       "/v1/extend-chains/{id}/cancel": {
         post: { summary: "Stop a chain (the running step follows the job cancel rules; no further step is created)", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Stopped" }, ...errors(401, 403, 404, 409, 429) } },
       },
+      ...(staff ? staffPaths(errors) : {}),
       "/mcp": { post: { summary: "MCP Streamable HTTP (JSON responses; protocol 2026-07-28 and 2025-11-25/06-18/03-26)", responses: { "200": { description: "JSON-RPC response" }, "202": { description: "Notification accepted" } } } },
     },
   };

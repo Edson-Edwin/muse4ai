@@ -1,0 +1,4 @@
+# Line ends are part of these files' contract: cmd.exe needs CRLF, a shebang needs LF — on every checkout.
+muse4ai.cmd text eol=crlf
+muse4ai text eol=lf
+muse4ai.mjs text eol=lf

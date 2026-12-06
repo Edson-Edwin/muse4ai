@@ -111,6 +111,7 @@ export const SKILL_FILES = [
   "muse4ai/SKILL.md",
   "muse4ai/references/setup.md",
   "muse4ai/references/tools.md",
+  "muse4ai/references/employees.md",
   "muse4ai/references/workflows.md",
   "muse4ai/references/troubleshooting.md",
 ] as const;

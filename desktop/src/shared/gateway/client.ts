@@ -34,12 +34,31 @@ export interface GatewayEnv {
   clearTimeout: (t: unknown) => void;
 }
 
-export type ConnectFailure = "session" | "wake" | "token" | "socket" | "handshake" | "challenge";
+export type ConnectFailure = "network" | "session" | "disabled" | "wake" | "asleep" | "token" | "socket" | "handshake" | "challenge";
+/** What the owner sees when Muse has disconnected the account itself; `classifyGatewaySignal` reads it as a checkpoint. */
+/** The session read got no HTTP answer: network or the account's proxy, never a Muse verdict. */
+export const MUSE_UNREACHABLE = "Không kết nối được tới Muse qua mạng/proxy của tài khoản";
+export const MUSE_DISCONNECTED = "Muse đã ngắt account này để bảo vệ thông tin (Muse is disconnected) — mở account trong ứng dụng và gửi yêu cầu cho Muse để nối lại";
+/**
+ * Muse's machine runs several services behind one tunnel; a request frame names its target service (field 1 of the
+ * envelope) the way Muse's web app does (`ServiceType`): `daemon` for chat/files/schedules, `sentinel` for connector
+ * permissions, `authd` for custom connectors (live 17/11).
+ */
+export const SERVICE = { daemon: 0, sentinel: 1, authd: 3 } as const;
+export type MuseService = (typeof SERVICE)[keyof typeof SERVICE];
 /** Longest wait for a suspended Muse machine to report RUNNING after a wake request. */
 export const VM_WAKE_WAIT_MS = 90_000;
-/** A missing state is treated as running (older responses); any other non-running state is woken first. */
+/** A missing state is treated as running (older responses); this is what a wake waits for. */
 export function vmRunning(state: unknown): boolean {
   return typeof state !== "string" || state === "" || /^(running|live|ready)$/i.test(state);
+}
+/**
+ * Whether to try the socket before any wake: running states, a missing state and UNKNOWN. Muse reported `UNKNOWN`
+ * for an account whose machine took the socket at once while a wake-first wait never saw RUNNING and failed after
+ * 90 s (Thử B, 17/11); a socket that then fails still gets one wake + retry via `connect()`.
+ */
+export function vmConnectFirst(state: unknown): boolean {
+  return vmRunning(state) || (typeof state === "string" && state.toUpperCase() === "UNKNOWN");
 }
 export class GatewayError extends Error {
   constructor(
@@ -105,12 +124,13 @@ export class GatewayClient {
    * Session info → (wake a sleeping machine) → token → notary token → WebSocket → Noise XX. A socket that will not open
    * is retried once after a wake request. Throws GatewayError(connect_failed).
    */
-  async connect(): Promise<{ vmState: string | null; woke: boolean }> {
+  async connect(opts: { wake?: boolean } = {}): Promise<{ vmState: string | null; woke: boolean }> {
+    const allowWake = opts.wake !== false;
     try {
-      return await this.connectOnce(false);
+      return await this.connectOnce(false, allowWake);
     } catch (err) {
-      if (!(err instanceof GatewayError) || err.detail.step !== "socket") throw err;
-      return this.connectOnce(true);
+      if (!allowWake || !(err instanceof GatewayError) || err.detail.step !== "socket") throw err;
+      return this.connectOnce(true, true);
     }
   }
 
@@ -142,11 +162,18 @@ export class GatewayClient {
     throw new GatewayError("Máy chạy Muse của tài khoản chưa thức dậy", "connect_failed", { step: "wake" });
   }
 
-  private async connectOnce(forceWake: boolean): Promise<{ vmState: string | null; woke: boolean }> {
+  /** `allowWake` false (the background watch): a sleeping machine is left asleep and the connect fails as step `asleep`. */
+  private async connectOnce(forceWake: boolean, allowWake = true): Promise<{ vmState: string | null; woke: boolean }> {
     this.close();
     const H = { "content-type": "application/json", "x-app-id": APP_ID };
     const s = await this.readSession();
+    // No HTTP answer at all: the account's network path (its proxy) is down — not a Muse decision about the session
+    // (live 11/11: every request through the dead proxies came back empty and read as "no machine yet").
+    if (s.status === 0) throw new GatewayError(MUSE_UNREACHABLE, "connect_failed", { step: "network", status: 0 });
     let info = s.info;
+    // Muse shows "Muse is disconnected — submit a ticket to reconnect" and reports the account's machine DISABLED;
+    // waking never brings it back (VPS-2, 09/11), so fail at once with a signal the account state can carry.
+    if (String(info.vm_state ?? "").toUpperCase() === "DISABLED") throw new GatewayError(MUSE_DISCONNECTED, "connect_failed", { step: "disabled", status: s.status });
     const endpoint = String(info.endpoint_url ?? info.endpointUrl ?? "");
     if (!endpoint) throw new GatewayError("Muse chưa cấp máy chạy cho phiên này", "connect_failed", { step: "session", status: s.status });
     let vm = String(info.vm_id ?? info.vmId ?? "");
@@ -158,7 +185,8 @@ export class GatewayClient {
     }
     if (!vm && host.endsWith(".metaaivm.com")) vm = host.split(".")[0];
     let woke = false;
-    if (forceWake || !vmRunning(info.vm_state)) {
+    if (forceWake || !vmConnectFirst(info.vm_state)) {
+      if (!allowWake) throw new GatewayError("Máy chạy Muse đang ngủ — không đánh thức chỉ để xem tin mới", "connect_failed", { step: "asleep", status: s.status });
       if (!vm) throw new GatewayError("Muse chưa cấp máy chạy cho phiên này", "connect_failed", { step: "session", status: s.status });
       info = { ...info, ...(await this.wake(vm)) };
       woke = true;
@@ -392,7 +420,7 @@ export class GatewayClient {
   }
 
   /** Opens one request stream (HTTP over the tunnel). Resolves once the request is handed to the socket. */
-  async request(method: string, path: string, body: unknown, kind: "plain" | "ndjson" = "plain", limit = 64 * 1024 * 1024): Promise<number> {
+  async request(method: string, path: string, body: unknown, kind: "plain" | "ndjson" = "plain", limit = 64 * 1024 * 1024, service: MuseService = SERVICE.daemon): Promise<number> {
     if (!this.isOpen()) throw new GatewayError("Kết nối đã đóng", "stream_lost");
     const id = this.nextStream++;
     const hdrs: [string, string][] = [["x-app-id", APP_ID], ["accept-encoding", "identity"]];
@@ -403,7 +431,7 @@ export class GatewayClient {
     if (b.length) app = concat(app, fieldBytes(4, b));
     app = concat(app, fieldVarint(5, 1));
     this.streams.set(id, { id, kind, status: null, headers: [], body: [], bytes: 0, done: false, reset: null, buf: "", last: null, t0: this.env.now(), tEnd: null, limit, waiters: [] });
-    await this.enqueue(concat(fieldVarint(1, 0), fieldBytes(2, concat(fieldVarint(1, id), fieldBytes(2, app)))));
+    await this.enqueue(concat(fieldVarint(1, service), fieldBytes(2, concat(fieldVarint(1, id), fieldBytes(2, app)))));
     return id;
   }
 
@@ -434,8 +462,8 @@ export class GatewayClient {
     return st ? { status: st.status, done: st.done, reset: st.reset, last: st.last, tEnd: st.tEnd } : null;
   }
 
-  async json(method: string, path: string, body: unknown, ms = 30_000): Promise<{ status: number | null; data: unknown; reset: { code: number; reason: string } | null }> {
-    const id = await this.request(method, path, body);
+  async json(method: string, path: string, body: unknown, ms = 30_000, service: MuseService = SERVICE.daemon): Promise<{ status: number | null; data: unknown; reset: { code: number; reason: string } | null }> {
+    const id = await this.request(method, path, body, "plain", 64 * 1024 * 1024, service);
     const st = await this.wait(id, ms, true);
     this.forget(id);
     if (!st || !st.done) return { status: null, data: null, reset: { code: -3, reason: "timeout" } };

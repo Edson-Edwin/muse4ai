@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, CheckCircle2, Clock3, HardDrive, Home, Images, Info, Layers, Plug, RefreshCw, Settings as SettingsIcon, Users, X, Wrench } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, Clock3, HardDrive, Home, IdCard, Images, Info, Layers, Plug, RefreshCw, Settings as SettingsIcon, Users, X, Wrench, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { formatBytes, formatNumber } from "@shared/format";
 import logo from "../assets/logo.png";
@@ -14,7 +14,17 @@ import { Button, IconButton } from "./ui";
 import { useUpdateDot } from "../screens/SettingsUpdate";
 import { t, tc } from "@shared/i18n";
 
-const NAV_ICONS = [Home, Clock3, Layers, Images, Users, SettingsIcon, BookOpen];
+/** By route, not by position: an item can be added anywhere in the list without shifting the others' icons. */
+const NAV_ICON: Record<(typeof NAV)[number]["route"], LucideIcon> = {
+  "/studio": Home,
+  "/queue": Clock3,
+  "/batch": Layers,
+  "/library": Images,
+  "/accounts": Users,
+  "/employees": IdCard,
+  "/settings/general": SettingsIcon,
+  "/guide": BookOpen,
+};
 
 export function TitleBar() {
   return <div className="drag pointer-events-auto fixed inset-x-0 top-0 z-30 h-11" aria-hidden />;
@@ -28,6 +38,8 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
   const connected = useUi((s) => s.connected);
   const [hover, setHover] = useState<string | null>(null);
   const updateDot = useUpdateDot();
+  // An employee that has work waiting but no account to do it on is the one thing here that needs the person.
+  const staffDot = useUi((s) => (s.snap?.employees ?? []).some((e) => e.openTasks > 0 && (e.status === "needs_account" || e.accountTrouble !== null)));
   const shown = accounts.slice(0, 6);
   const more = accounts.length - shown.length;
   const active = (route: string) => r.path === route || r.path.startsWith(route.replace("/general", "") + "/") || (route === "/settings/general" && r.path.startsWith("/settings"));
@@ -38,8 +50,8 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
         {!collapsed && <span className="text-md font-semibold tracking-tight text-ink">Muse4AI</span>}
       </div>
       <ul className={cx("mt-3 flex flex-col gap-1", collapsed ? "items-center px-2" : "px-3")}>
-        {NAV.map((n, i) => {
-          const Icon = NAV_ICONS[i];
+        {NAV.map((n) => {
+          const Icon = NAV_ICON[n.route];
           const on = active(n.route);
           const badge = n.route === "/queue" && counts && counts.unfinished > 0 ? counts.unfinished : 0;
           const dot = n.route === "/queue" && counts && (counts.review > 0 || counts.failedUnseen > 0);
@@ -66,6 +78,7 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
                   </span>
                 )}
                 {dot && <span className={cx("rounded-full bg-attention", collapsed ? "absolute right-1.5 top-1.5 size-2" : "size-2")} aria-label={t("Có lượt cần anh xem")} />}
+                {n.route === "/employees" && staffDot && <span className={cx("rounded-full bg-attention", collapsed ? "absolute right-1.5 top-1.5 size-2" : "size-2")} aria-label={t("Có nhân viên đang chờ tài khoản")} />}
                 {n.route.startsWith("/settings") && updateDot && <span className={cx("rounded-full bg-accent", collapsed ? "absolute right-1.5 top-1.5 size-2" : "size-2")} aria-label={t("Có bản mới")} />}
               </button>
             </li>
@@ -223,6 +236,7 @@ function Banner({ tone, icon, title, body, children }: { tone: "danger" | "atten
 export function Toasts() {
   const toasts = useUi((s) => s.toasts);
   const live = useUi((s) => s.live);
+  useUi((s) => s.snap?.settings.language); // notices on screen are worded again when the language changes
   const overlays = useOverlays();
   return (
     <>
@@ -238,8 +252,8 @@ export function Toasts() {
               {item.tone === "ok" ? <CheckCircle2 className="size-4" /> : item.tone === "info" ? <Info className="size-4" /> : <AlertTriangle className="size-4" />}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-base font-medium text-ink">{item.title}</div>
-              {item.body && <div className="mt-0.5 text-sm text-ink-2">{item.body}</div>}
+              <div className="text-base font-medium text-ink">{item.vi ? t(item.vi.title) : item.title}</div>
+              {(item.vi ? item.vi.body : item.body) && <div className="mt-0.5 text-sm text-ink-2">{item.vi ? t(item.vi.body) : item.body}</div>}
               {(item.route || item.action) && (
                 <button
                   type="button"

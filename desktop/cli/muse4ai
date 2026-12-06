@@ -1,0 +1,32 @@
+#!/bin/sh
+# muse4ai for Linux and macOS: runs muse4ai.mjs (beside this file) with the app's own runtime when this file sits
+# inside an installed Muse4AI (<app>/resources/cli), else with Node.js from PATH. Arguments and the exit code pass
+# through. A symlink to this file (for example in ~/.local/bin) works.
+dir_of() {
+  case $1 in
+    /*/*) printf '%s\n' "${1%/*}" ;;
+    /*) printf '/\n' ;;
+    */*) printf '%s\n' "${1%/*}" ;;
+    *) printf '.\n' ;;
+  esac
+}
+self=$0
+while [ -L "$self" ]; do
+  target=$(readlink "$self") || break
+  case $target in
+    /*) self=$target ;;
+    *) self=$(dir_of "$self")/$target ;;
+  esac
+done
+here=$(CDPATH= cd -- "$(dir_of "$self")" && pwd -P) || exit 1
+cli=$here/muse4ai.mjs
+for app in "$here/../../muse4ai-app" "$here/../../Muse4AI"; do
+  if [ -f "$app" ] && [ -x "$app" ]; then
+    ELECTRON_RUN_AS_NODE=1 exec "$app" "$cli" "$@"
+  fi
+done
+if command -v node >/dev/null 2>&1; then
+  exec node "$cli" "$@"
+fi
+echo "muse4ai: Node.js 20 or newer is needed (https://nodejs.org) - or use the muse4ai that comes with the Muse4AI app." >&2
+exit 1

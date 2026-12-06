@@ -1,4 +1,6 @@
+import type { SecretStore } from "./platform";
 import type { UpdateStatus } from "./updates";
+import type { EmployeeView } from "./employee/types";
 import type { Locale } from "./i18n";
 // Domain types shared by main, renderer and tests. Source of rules: docs/build-1.0/spec.md (rev 3), docs/build-2.0/spec.md (rev 1).
 import type { AccountExecution, BridgeStatus, ExecMode, ExecPath } from "./execution";
@@ -210,11 +212,15 @@ export interface Account {
   currentSite: Site | null;
   /** A Usage read is running on this account right now (lease, in memory only — R71). */
   quotaReading?: boolean;
+  /** Build 4.0 — an employee's profile is being loaded onto this account right now (lease, in memory only — AC-SWP-07). */
+  profileLoading?: boolean;
   vibes: VibesSite;
   /** Build 2.0 R86/R98 — how this account runs Muse work and how many jobs at once. */
   execMode: ExecMode;
   maxConcurrent: number;
   uiMaxConcurrent: number;
+  /** Build 4.0 (AC-ROT-01…03): keep making images/videos on this account while an employee is attached. Off by default. */
+  mediaWhenStaffed: boolean;
   /** Runtime view (path in use, HTTP health, counts); filled by the coordinator, never stored. */
   execution?: AccountExecution;
   createdAt: number;
@@ -392,7 +398,8 @@ export interface Asset {
 export type ApiAccess = "local" | "lan" | "cloudflare_quick" | "cloudflare_named";
 /** R34 — who terminates HTTPS for the domain: Caddy run by the app, or a proxy the user already runs. */
 export type ApiDomainProxy = "managed" | "external";
-export type ApiScope = "generate" | "read";
+/** read ⊂ generate ⊂ staff (Build 4.0: manage employees). */
+export type ApiScope = "generate" | "read" | "staff";
 
 export interface Settings {
   onboardingStep: number; // 0..4, 4 = done
@@ -441,6 +448,8 @@ export interface EngineStatus {
   version: string;
   /** Build 2.0 — app-wide HTTP bridge status (S09g, B-HTTP). */
   bridge?: BridgeStatus;
+  /** Build 4.0 (AC-LNX-03) — how this machine keeps the app's secrets; absent in builds before it (Windows DPAPI). */
+  secretStore?: SecretStore;
 }
 
 export interface ApiKeyView {
@@ -541,7 +550,10 @@ export interface OAuthPending {
   triesLeft: number;
 }
 
-/** An app that was approved once and can still get tokens. */
+/**
+ * A connected app: the user approved it, has not removed it, and the approval is still good. `scope` is what the user
+ * granted (never what the app asked for). An app that only registered, waits for an answer or was refused is not one.
+ */
 export interface OAuthClient {
   id: string;
   name: string;
@@ -585,6 +597,8 @@ export interface Snapshot {
   update?: UpdateStatus;
   /** R85 — app conversation handle → the job holding its one unfinished turn (kept current from `job` events). */
   busyConversations?: Record<string, string>;
+  /** Build 4.0 — every employee with its derived state (live updates arrive as `employee` events). */
+  employees?: EmployeeView[];
   rev: number;
 }
 

@@ -81,6 +81,23 @@ API **tắt sẵn**. Bật ở Cài đặt › **API & agent**:
    - Trong lúc chờ tên miền chạy, cứ dùng đường hầm. Agent nên giữ cả hai địa chỉ: một đường lỗi thì gửi lại qua đường kia **cùng Idempotency-Key** — app trả đúng lượt cũ, không tạo lượt trùng.
 4. Thẻ **Kết nối agent** có sẵn mẫu cho Claude Code, Cursor, VS Code, Claude Desktop, Codex CLI, Gemini CLI, Python, OpenAI, n8n và curl, dùng địa chỉ anh chọn (mặc định: tên miền nếu đang trực tuyến, rồi đến đường hầm); tài liệu đầy đủ ở `/v1/openapi.json`.
 
+### Lệnh `muse4ai` (cửa sổ dòng lệnh và kịch bản)
+
+Trình cài còn đặt sẵn `muse4ai`, dòng lệnh cho cùng API đó — không phải cài thêm gì. Mở một cửa sổ dòng lệnh **mới** sau khi cài:
+
+```
+muse4ai login --url http://127.0.0.1:47821
+muse4ai status
+muse4ai employees
+muse4ai assign <nhân viên> "Viết dàn ý ba hồi" --wait
+muse4ai --help
+```
+
+- `login` hỏi khoá (tạo ở Cài đặt › **API & agent**), kiểm khoá rồi lưu cho riêng người dùng Windows của anh; khoá không bao giờ hiện ra. Biến môi trường `MUSE4AI_KEY` và `MUSE4AI_URL` được ưu tiên hơn tệp đã lưu.
+- Lệnh nào cũng nhận `--json`. Mã thoát: 0 xong · 1 dùng sai · 2 không gọi được app hoặc app lỗi · 3 việc thất bại hoặc bị huỷ · 4 việc vẫn đang chạy khi hết `--timeout`.
+- Bản cài chuẩn thêm `%LOCALAPPDATA%\Programs\Muse4AI\bin` vào PATH của người dùng (thêm `-NoPath` vào `install.ps1` nếu không muốn). Cài ở thư mục khác thì không đụng PATH: chạy `<thư mục cài>\bin\muse4ai.cmd`. Gỡ cài sẽ gỡ mục đó.
+- Ở máy khác có Node.js 20 trở lên (Windows, Linux, macOS): chép `muse4ai.mjs` từ `<thư mục cài>\app-<phiên bản>\resources\cli` rồi chạy `node muse4ai.mjs …` với địa chỉ đường hầm hoặc tên miền.
+
 Ai có khoá đều dùng được hạn mức Muse của anh. Tắt API hoặc thoát app là dừng chia sẻ ngay (cả đường hầm lẫn HTTPS của tên miền); thu hồi khoá có hiệu lực từ lần gọi kế tiếp. Lượt từ agent nằm chung hàng chờ, có nhãn “API · tên khoá”, theo đúng luật của app (không tự gửi lại khi không chắc Muse đã nhận, dừng khi Muse báo hết hạn mức/xác minh).
 
 ## 7. Vibes (đã bỏ từ 2.0.0-beta.19)

@@ -192,8 +192,8 @@ export const DOCS_AGENTS: DocArticle[] = [
       {
         title: { en: "Create a named key", vi: "Tạo khoá có tên" },
         body: {
-          en: "Open Settings › API & agent and create a key. Name it after the agent. Choose Create and cancel for generation, or Status only for monitoring.",
-          vi: "Mở Cài đặt › API & agent và tạo khoá. Đặt tên theo agent. Chọn Tạo và huỷ để tạo nội dung, hoặc Chỉ xem tình trạng để theo dõi.",
+          en: "Open Settings › API & agent and create a key. Name it after the agent. Choose **Create and cancel** for generation and for giving tasks to employees, or **View status only** for monitoring. Choose **Manage employees** only for an agent that should create employees, edit their files or switch their accounts: see [Employees and tasks](/docs/employee-api).",
+          vi: "Mở Cài đặt › API & agent và tạo khoá. Đặt tên theo agent. Chọn **Tạo và huỷ** để tạo nội dung và giao việc cho nhân viên, hoặc **Chỉ xem tình trạng** để theo dõi. Chỉ chọn **Quản lý nhân viên** cho agent cần tạo nhân viên, sửa tệp hồ sơ hoặc đổi tài khoản của họ: xem [Nhân viên và việc](/docs/employee-api).",
         },
         shot: "settings-api-key",
       },
@@ -231,14 +231,14 @@ export const DOCS_AGENTS: DocArticle[] = [
       {
         q: { en: "Status works but generation fails.", vi: "Xem trạng thái được nhưng không tạo được." },
         a: {
-          en: "Check the key’s scope. A Status only key cannot create or cancel jobs.",
-          vi: "Kiểm tra quyền của khoá. Khoá Chỉ xem tình trạng không thể tạo hoặc huỷ việc.",
+          en: "Check the key’s permission. A View status only key cannot create or cancel jobs or give tasks to employees.",
+          vi: "Kiểm tra quyền của khoá. Khoá Chỉ xem tình trạng không thể tạo, huỷ việc hay giao việc cho nhân viên.",
         },
       },
     ],
-    related: ["connect-overview", "remote-access", "privacy-and-data"],
+    related: ["connect-overview", "employee-api", "remote-access", "privacy-and-data"],
     appRoute: "/settings/api",
-    updated: "2026-11-02",
+    updated: "2026-12-05",
   },
   {
     slug: "agent-skill",
@@ -293,8 +293,8 @@ export const DOCS_AGENTS: DocArticle[] = [
       {
         title: { en: "5. Check what the agent learned", vi: "5. Kiểm tra agent đã hiểu" },
         body: {
-          en: "Ask the agent: \"How should you create an image with Muse4AI?\" A good answer mentions checking status first, a unique request ID, and waiting for the job instead of sending again.",
-          vi: "Hỏi agent: \"Bạn sẽ tạo ảnh bằng Muse4AI như thế nào?\" Câu trả lời tốt có ý: kiểm tra trạng thái trước, mỗi yêu cầu một mã riêng, và chờ việc xong thay vì gửi lại.",
+          en: "Ask the agent: \"How should you create an image with Muse4AI?\" A good answer mentions checking status first, a unique request ID, and waiting for the job instead of sending again. If you use [Muse employees](/docs/employees), also ask: \"How do you give a task to a Muse employee?\" A good answer names the employee’s handle, a request ID, and waiting by the task code instead of assigning again.",
+          vi: "Hỏi agent: \"Bạn sẽ tạo ảnh bằng Muse4AI như thế nào?\" Câu trả lời tốt có ý: kiểm tra trạng thái trước, mỗi yêu cầu một mã riêng, và chờ việc xong thay vì gửi lại. Nếu bạn dùng [nhân viên Muse](/docs/employees), hỏi thêm: \"Bạn giao việc cho nhân viên Muse như thế nào?\" Câu trả lời tốt nêu tên gọi của nhân viên, mã yêu cầu, và chờ bằng mã việc thay vì giao lại.",
         },
       },
     ],
@@ -318,9 +318,9 @@ export const DOCS_AGENTS: DocArticle[] = [
         },
       },
     ],
-    related: ["connect-overview", "api-keys", "mcp-tools"],
+    related: ["connect-overview", "api-keys", "mcp-tools", "employee-api"],
     appRoute: "/guide",
-    updated: "2026-11-02",
+    updated: "2026-12-05",
   },
   {
     slug: "mcp-tools",
@@ -353,8 +353,8 @@ export const DOCS_AGENTS: DocArticle[] = [
       {
         title: { en: "Choose the right tool", vi: "Chọn đúng công cụ" },
         body: {
-          en: `Tool — purpose:\n- \`${FACTS.mcpTools[0]}\` — read status and capabilities.\n- \`${FACTS.mcpTools[1]}\` — queue image or video work.\n- \`${FACTS.mcpTools[2]}\` — ask Muse; receive its answer unchanged, files, and a conversation_id.\n- \`${FACTS.mcpTools[3]}\` — read or wait for one job.\n- \`${FACTS.mcpTools[4]}\` — list jobs created with this key.\n- \`${FACTS.mcpTools[5]}\` — request cancellation of your job.\n- \`${FACTS.mcpTools[6]}\` — start a supported video-extension chain.\n- \`${FACTS.mcpTools[7]}\` — inspect or wait for an extension chain.`,
-          vi: `Công cụ — công dụng:\n- \`${FACTS.mcpTools[0]}\` — xem trạng thái và khả năng hỗ trợ.\n- \`${FACTS.mcpTools[1]}\` — đưa việc tạo ảnh hoặc video vào hàng chờ.\n- \`${FACTS.mcpTools[2]}\` — hỏi Muse; nhận nguyên văn câu trả lời, tệp và conversation_id.\n- \`${FACTS.mcpTools[3]}\` — xem hoặc chờ một việc.\n- \`${FACTS.mcpTools[4]}\` — liệt kê việc được tạo bằng khoá này.\n- \`${FACTS.mcpTools[5]}\` — yêu cầu huỷ việc của bạn.\n- \`${FACTS.mcpTools[6]}\` — bắt đầu chuỗi nối video khi được hỗ trợ.\n- \`${FACTS.mcpTools[7]}\` — xem hoặc chờ chuỗi nối video.`,
+          en: `Tool — purpose:\n- \`${FACTS.mcpTools[0]}\` — read status and capabilities.\n- \`${FACTS.mcpTools[1]}\` — queue image or video work.\n- \`${FACTS.mcpTools[2]}\` — ask Muse; receive its answer unchanged, files, and a conversation_id.\n- \`${FACTS.mcpTools[3]}\` — read or wait for one job.\n- \`${FACTS.mcpTools[4]}\` — list jobs created with this key.\n- \`${FACTS.mcpTools[5]}\` — request cancellation of your job.\n- \`${FACTS.mcpTools[6]}\` — start a supported video-extension chain.\n- \`${FACTS.mcpTools[7]}\` — inspect or wait for an extension chain.\n\nMuse employees and their tasks have tools of their own, such as \`employee_list\`, \`task_create\` and \`task_wait\`. They are listed in [Employees and tasks: REST and MCP reference](/docs/employee-api).`,
+          vi: `Công cụ — công dụng:\n- \`${FACTS.mcpTools[0]}\` — xem trạng thái và khả năng hỗ trợ.\n- \`${FACTS.mcpTools[1]}\` — đưa việc tạo ảnh hoặc video vào hàng chờ.\n- \`${FACTS.mcpTools[2]}\` — hỏi Muse; nhận nguyên văn câu trả lời, tệp và conversation_id.\n- \`${FACTS.mcpTools[3]}\` — xem hoặc chờ một việc.\n- \`${FACTS.mcpTools[4]}\` — liệt kê việc được tạo bằng khoá này.\n- \`${FACTS.mcpTools[5]}\` — yêu cầu huỷ việc của bạn.\n- \`${FACTS.mcpTools[6]}\` — bắt đầu chuỗi nối video khi được hỗ trợ.\n- \`${FACTS.mcpTools[7]}\` — xem hoặc chờ chuỗi nối video.\n\nNhân viên Muse và việc của họ có bộ công cụ riêng, như \`employee_list\`, \`task_create\` và \`task_wait\`. Xem danh sách ở bài [Nhân viên và việc: tra cứu REST và MCP](/docs/employee-api).`,
         },
       },
       {
@@ -418,10 +418,10 @@ export const DOCS_AGENTS: DocArticle[] = [
         },
       },
     ],
-    related: ["connect-overview", "rest-api", "queue", "accounts-and-limits"],
+    related: ["connect-overview", "rest-api", "employee-api", "queue", "accounts-and-limits"],
     appRoute: "/settings/api",
     advanced: true,
-    updated: "2026-11-02",
+    updated: "2026-12-05",
   },
   {
     slug: "rest-api",
@@ -465,8 +465,8 @@ export const DOCS_AGENTS: DocArticle[] = [
       {
         title: { en: "Choose an endpoint", vi: "Chọn đường dẫn API" },
         body: {
-          en: "Paths below are relative to the base URL:\n- GET /health — liveness; no key required.\n- GET /openapi.json — API schema; no key required.\n- GET /status — readiness and capabilities.\n- GET or POST /jobs — list or submit jobs.\n- GET /jobs/{id} — job details and results.\n- POST /jobs/{id}/cancel — request cancellation.\n- POST /references — upload reference bytes.\n- GET or HEAD /assets/{id}/content — fetch an output with a key or valid signature.\n- GET /conversations/{id} — read a conversation.\n- POST /assets/{id}/extend or /conversations/{id}/extend — start an extension.\n- GET /extend-chains/{id} — read an extension chain.\n- POST /extend-chains/{id}/cancel — cancel a chain.",
-          vi: "Các đường dẫn sau được nối vào URL gốc:\n- GET /health — kiểm tra máy chủ; không cần khoá.\n- GET /openapi.json — cấu trúc API; không cần khoá.\n- GET /status — trạng thái và khả năng hỗ trợ.\n- GET hoặc POST /jobs — liệt kê hoặc gửi việc.\n- GET /jobs/{id} — chi tiết và kết quả công việc.\n- POST /jobs/{id}/cancel — yêu cầu huỷ.\n- POST /references — tải dữ liệu tệp tham chiếu lên.\n- GET hoặc HEAD /assets/{id}/content — lấy kết quả bằng khoá hoặc chữ ký hợp lệ.\n- GET /conversations/{id} — đọc hội thoại.\n- POST /assets/{id}/extend hoặc /conversations/{id}/extend — bắt đầu nối video.\n- GET /extend-chains/{id} — đọc chuỗi nối video.\n- POST /extend-chains/{id}/cancel — huỷ chuỗi.",
+          en: "Paths below are relative to the base URL:\n- GET /health — liveness; no key required.\n- GET /openapi.json — API schema; no key required.\n- GET /status — readiness and capabilities.\n- GET or POST /jobs — list or submit jobs.\n- GET /jobs/{id} — job details and results.\n- POST /jobs/{id}/cancel — request cancellation.\n- POST /references — upload reference bytes.\n- GET or HEAD /assets/{id}/content — fetch an output with a key or valid signature.\n- GET /conversations/{id} — read a conversation.\n- POST /assets/{id}/extend or /conversations/{id}/extend — start an extension.\n- GET /extend-chains/{id} — read an extension chain.\n- POST /extend-chains/{id}/cancel — cancel a chain.\n\nThe routes of Muse employees and their tasks (/employees, /tasks, /accounts) are listed with the permission each needs in [Employees and tasks: REST and MCP reference](/docs/employee-api).",
+          vi: "Các đường dẫn sau được nối vào URL gốc:\n- GET /health — kiểm tra máy chủ; không cần khoá.\n- GET /openapi.json — cấu trúc API; không cần khoá.\n- GET /status — trạng thái và khả năng hỗ trợ.\n- GET hoặc POST /jobs — liệt kê hoặc gửi việc.\n- GET /jobs/{id} — chi tiết và kết quả công việc.\n- POST /jobs/{id}/cancel — yêu cầu huỷ.\n- POST /references — tải dữ liệu tệp tham chiếu lên.\n- GET hoặc HEAD /assets/{id}/content — lấy kết quả bằng khoá hoặc chữ ký hợp lệ.\n- GET /conversations/{id} — đọc hội thoại.\n- POST /assets/{id}/extend hoặc /conversations/{id}/extend — bắt đầu nối video.\n- GET /extend-chains/{id} — đọc chuỗi nối video.\n- POST /extend-chains/{id}/cancel — huỷ chuỗi.\n\nCác tuyến của nhân viên Muse và việc của họ (/employees, /tasks, /accounts) được liệt kê kèm quyền cần có ở bài [Nhân viên và việc: tra cứu REST và MCP](/docs/employee-api).",
         },
       },
       {
@@ -504,9 +504,9 @@ export const DOCS_AGENTS: DocArticle[] = [
         },
       },
     ],
-    related: ["api-keys", "mcp-tools", "remote-access"],
+    related: ["api-keys", "mcp-tools", "employee-api", "remote-access"],
     appRoute: "/settings/api",
     advanced: true,
-    updated: "2026-11-02",
+    updated: "2026-12-05",
   },
 ];

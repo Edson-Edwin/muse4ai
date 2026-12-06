@@ -19,6 +19,7 @@ import {
   type DocArticle,
   type Inline,
   type Locale,
+  type StepTable,
 } from "@content/index";
 import { agentInstructions } from "@content/agentPrompt";
 import { guideNeighbours, guideToc, resolveGuideLink, webDocUrl } from "@shared/guideHelp";
@@ -279,6 +280,7 @@ function Article({ d, locale, onOpenLink, onWeb }: { d: DocArticle; locale: Loca
               {stepTitle(pick(s.title, locale))}
             </h3>
             <Body text={pick(s.body, locale)} render={rich} />
+            {s.table && <RefTable table={s.table} locale={locale} render={rich} />}
             {s.code && <Code block={s.code} locale={locale} />}
             {s.shot && <Shot id={s.shot} locale={locale} />}
           </li>
@@ -433,6 +435,38 @@ function Rich({ text, locale, seen, onOpenLink }: { text: string; locale: Locale
         }
       })}
     </>
+  );
+}
+
+/** A step's reference table. Wide rows scroll inside its own panel, which a keyboard can focus and scroll. */
+function RefTable({ table, locale, render }: { table: StepTable; locale: Locale; render: (s: string) => ReactNode }) {
+  const caption = pick(table.caption, locale);
+  return (
+    <div role="region" aria-label={caption} tabIndex={0} className="mt-3 max-w-full overflow-x-auto rounded-md border border-line bg-surface">
+      <table className="w-full border-collapse text-left text-sm leading-snug text-ink" data-selectable>
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr className="border-b border-line bg-ink/5">
+            {table.head.map((h, i) => (
+              <th key={i} scope="col" className="whitespace-nowrap px-3.5 py-2 text-xs font-semibold text-ink-2">
+                {pick(h, locale)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((r, i) => (
+            <tr key={i} className="border-b border-line last:border-b-0">
+              {r.map((c, j) => (
+                <td key={j} className="px-3.5 py-1.5 align-top [&_code]:whitespace-nowrap">
+                  {render(pick(c, locale))}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

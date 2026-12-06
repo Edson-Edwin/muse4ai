@@ -29,10 +29,13 @@ import { runWithApiLocale } from "./requestLocale";
 
 const headerText = (h: string | string[] | undefined): string | undefined => (Array.isArray(h) ? h.join(",") : h);
 import type { RateLimiter } from "../../shared/api/rateLimit";
-import { bodyRequestId, checkIdempotencyKey, limitParam, waitParam } from "../../shared/api/schemas";
+import { bodyRequestId, checkIdempotencyKey, intParam, limitParam, parseOrThrow, waitParam } from "../../shared/api/schemas";
+import { API_IMPORT_MAX_BYTES, employeeDeleteSchema, TASK_WAIT_DEFAULT_S, TASK_WAIT_MAX_S } from "../../shared/api/staffTools";
+import { PROFILE_FILE_MAX } from "../../shared/employee";
 import type { ApiAccess, ApiDomainProxy } from "../../shared/types";
 import type { McpHandler } from "./mcp";
 import type { ApiService, KeyCtx } from "./service";
+import type { StaffApi } from "./staff";
 import type { ApiStore, RequestRecord } from "./store";
 
 // The agent API HTTP server (spec §4.8, R23–R33). node:http only — no framework, no CORS, JSON or file bodies.
@@ -60,6 +63,8 @@ function sameSecret(a: string, b: string): boolean {
 
 export interface ApiServerDeps {
   service: ApiService;
+  /** Build 4.0 §2.6 — employees and their tasks; absent = those routes answer 404. */
+  staff?: StaffApi | null;
   mcp: McpHandler;
   store: ApiStore;
   limiter: RateLimiter<ApiBucket>;
@@ -97,8 +102,54 @@ const ROUTES: Route[] = [
   { template: "/v1/conversations/{id}/extend", methods: ["POST"], auth: "key", match: /^\/v1\/conversations\/([^/]+)\/extend$/ },
   { template: "/v1/extend-chains/{id}", methods: ["GET"], auth: "key", match: /^\/v1\/extend-chains\/([^/]+)$/ },
   { template: "/v1/extend-chains/{id}/cancel", methods: ["POST"], auth: "key", match: /^\/v1\/extend-chains\/([^/]+)\/cancel$/ },
+  // Build 4.0 §2.6 — employees and their tasks. `{ref}` is a handle, an id or an exact name; `{code}` a task code (V-0012).
+  { template: "/v1/employees", methods: ["GET", "POST"], auth: "key", match: /^\/v1\/employees$/ },
+  { template: "/v1/employees/import", methods: ["POST"], auth: "key", match: /^\/v1\/employees\/import$/ },
+  { template: "/v1/employees/{ref}", methods: ["GET", "PATCH", "DELETE"], auth: "key", match: /^\/v1\/employees\/([^/]+)$/ },
+  { template: "/v1/employees/{ref}/sync", methods: ["POST"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/sync$/ },
+  { template: "/v1/employees/{ref}/files", methods: ["GET"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/files$/ },
+  { template: "/v1/employees/{ref}/files/{path}", methods: ["GET", "HEAD", "PUT"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/files\/(.+)$/ },
+  { template: "/v1/employees/{ref}/snapshots", methods: ["GET"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/snapshots$/ },
+  { template: "/v1/employees/{ref}/snapshots/{id}/restore", methods: ["POST"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/snapshots\/([^/]+)\/restore$/ },
+  { template: "/v1/employees/{ref}/account", methods: ["POST", "DELETE"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/account$/ },
+  { template: "/v1/employees/{ref}/swaps", methods: ["GET"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/swaps$/ },
+  { template: "/v1/employees/{ref}/swaps/{id}/retry", methods: ["POST"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/swaps\/([^/]+)\/retry$/ },
+  { template: "/v1/employees/{ref}/swaps/{id}/undo", methods: ["POST"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/swaps\/([^/]+)\/undo$/ },
+  { template: "/v1/employees/{ref}/export", methods: ["GET"], auth: "key-or-signature", match: /^\/v1\/employees\/([^/]+)\/export$/ },
+  { template: "/v1/employees/{ref}/export-link", methods: ["POST"], auth: "key", match: /^\/v1\/employees\/([^/]+)\/export-link$/ },
+  { template: "/v1/accounts", methods: ["GET"], auth: "key", match: /^\/v1\/accounts$/ },
+  { template: "/v1/tasks", methods: ["GET", "POST"], auth: "key", match: /^\/v1\/tasks$/ },
+  { template: "/v1/tasks/{code}", methods: ["GET"], auth: "key", match: /^\/v1\/tasks\/([^/]+)$/ },
+  { template: "/v1/tasks/{code}/wait", methods: ["GET"], auth: "key", match: /^\/v1\/tasks\/([^/]+)\/wait$/ },
+  { template: "/v1/tasks/{code}/messages", methods: ["POST"], auth: "key", match: /^\/v1\/tasks\/([^/]+)\/messages$/ },
+  { template: "/v1/tasks/{code}/cancel", methods: ["POST"], auth: "key", match: /^\/v1\/tasks\/([^/]+)\/cancel$/ },
+  { template: "/v1/tasks/{code}/rerun", methods: ["POST"], auth: "key", match: /^\/v1\/tasks\/([^/]+)\/rerun$/ },
   { template: "/mcp", methods: ["POST", "GET", "DELETE"], auth: "key", match: /^\/mcp$/ },
 ];
+
+/** Every route and the methods it takes — what `/v1/openapi.json` must describe (AC-API-01, compared in a test). */
+export const API_ROUTES: readonly { template: string; methods: readonly string[] }[] = ROUTES.map((r) => ({ template: r.template, methods: r.methods }));
+
+/** The routes of Build 4.0 §2.6 (handled by `staffRoute`). */
+const isStaffRoute = (template: string) => template === "/v1/accounts" || template.startsWith("/v1/employees") || template.startsWith("/v1/tasks");
+
+/** A path part as the caller meant it; a broken %-escape is the caller's mistake, not ours. */
+function pathPart(raw: string | undefined): string {
+  try {
+    return decodeURIComponent(raw ?? "");
+  } catch {
+    throw new ApiError(400, "invalid_request", "Đường dẫn có ký tự mã hoá sai (%)");
+  }
+}
+
+/** Content type of a profile file sent back as bytes; everything else is a plain download. */
+function profileMime(path: string): string {
+  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  if (ext === "md") return "text/markdown; charset=utf-8";
+  if (ext === "json") return "application/json; charset=utf-8";
+  if (ext === "txt" || ext === "yaml" || ext === "yml" || ext === "toml") return "text/plain; charset=utf-8";
+  return "application/octet-stream";
+}
 
 const COMMON_HEADERS: Record<string, string> = {
   "Cache-Control": "no-store",
@@ -244,7 +295,9 @@ export class ApiServer {
       c.route = `oauth ${url.pathname}`;
       if (await this.d.oauth.handle(req, res, url, base, c.locale, (r, s, max) => this.readBody(r, s, max, "body_too_large", "Thân yêu cầu quá lớn"))) return;
     }
-    const route = ROUTES.find((r) => r.match.test(url.pathname));
+    // Two templates may fit one path (`/v1/employees/import` is also a `{ref}`): the one that takes this method wins.
+    const fits = ROUTES.filter((r) => r.match.test(url.pathname));
+    const route = fits.find((r) => r.methods.includes(req.method ?? "GET")) ?? fits[0];
     let key: KeyCtx | null = null;
     if (route) c.route = route.template;
 
@@ -262,7 +315,9 @@ export class ApiServer {
       res.setHeader("Allow", route.methods.join(", "));
       throw new ApiError(405, "method_not_allowed", `Đường dẫn này chỉ nhận ${route.methods.join(", ")}`);
     }
-    const id = decodeURIComponent(route.match.exec(url.pathname)?.[1] ?? "");
+    const parts = route.match.exec(url.pathname);
+    const id = pathPart(parts?.[1]);
+    if (isStaffRoute(route.template)) return this.staffRoute(req, res, c, { template: route.template, method, url, base, key, id, sub: pathPart(parts?.[2]) });
 
     switch (route.template) {
       case "/v1/health": {
@@ -410,6 +465,185 @@ export class ApiServer {
     throw new ApiError(404, "not_found", "Không có đường dẫn này");
   }
 
+  // ================================================================ employees and tasks (Build 4.0 §2.6)
+  /**
+   * Every route calls `StaffApi`, which calls the services the app window uses. The permission is checked here before
+   * a body is read (AC-API-02: the wrong key gets 403, not a complaint about its body) and again inside `StaffApi`.
+   */
+  private async staffRoute(
+    req: IncomingMessage,
+    res: ServerResponse,
+    c: Ctx,
+    r: { template: string; method: string; url: URL; base: string; key: KeyCtx | null; id: string; sub: string },
+  ): Promise<void> {
+    const staff = this.d.staff;
+    if (!staff) throw new ApiError(404, "not_found", "Không có đường dẫn này — xem /v1/openapi.json");
+    const { method, url, base, id, sub } = r;
+    const q = url.searchParams;
+    // Only the export route may arrive without a key (a signed link); it is handled first.
+    if (r.template === "/v1/employees/{ref}/export") {
+      const snapshot = q.get("snapshot");
+      let zip: { fileName: string; bytes: Uint8Array };
+      if (r.key) {
+        this.d.service.requireScope(r.key, "staff");
+        this.take(r.key, "read");
+        zip = await staff.exportZip(r.key, id, snapshot);
+      } else {
+        // The link is checked and counted against its key before a single file is read: a link that is hit too fast
+        // costs the app nothing but the check.
+        const link = staff.verifyExportLink(id, { exp: q.get("exp"), kid: q.get("kid"), sig: q.get("sig"), snapshot });
+        c.keyId = link.keyId;
+        this.takeSubject(link.keyId, "read");
+        zip = await staff.exportSigned(id, link.snapshotId);
+      }
+      if (res.destroyed) return;
+      return this.bytes(res, 200, Buffer.from(zip.bytes), "application/zip", { "Content-Disposition": `attachment; filename="${zip.fileName.replace(/[^A-Za-z0-9._-]/g, "_")}"` });
+    }
+    const key = r.key!;
+    const need = (scope: "read" | "generate" | "staff", bucket: ApiBucket) => {
+      this.d.service.requireScope(key, scope);
+      this.take(key, bucket);
+    };
+    const noBody = () => this.drain(req, API_JSON_MAX_BYTES);
+
+    switch (r.template) {
+      // ------------------------------------------------------------ employees
+      case "/v1/employees": {
+        if (method === "GET") {
+          need("read", "read");
+          return this.json(res, 200, staff.listEmployees(key));
+        }
+        need("staff", "create");
+        const out = await staff.createEmployee(key, await this.readJson(req));
+        res.setHeader("Location", `/v1/employees/${out.employee.id}`);
+        return this.json(res, 201, out);
+      }
+      case "/v1/employees/import": {
+        need("staff", "upload");
+        const zip = await this.readBody(req, res, API_IMPORT_MAX_BYTES, "upload_too_large", "Tệp ZIP lớn hơn 80 MB");
+        if (!zip.length) throw new ApiError(400, "invalid_request", "Thân yêu cầu rỗng — gửi byte tệp");
+        const out = staff.importZip(key, zip, q.get("name"));
+        res.setHeader("Location", `/v1/employees/${out.employee.id}`);
+        return this.json(res, 201, out);
+      }
+      case "/v1/employees/{ref}": {
+        if (method === "GET") {
+          need("read", "read");
+          return this.json(res, 200, staff.getEmployee(key, id));
+        }
+        need("staff", "create");
+        if (method === "PATCH") return this.json(res, 200, staff.updateEmployee(key, id, await this.readJson(req)));
+        // DELETE: the exact name as `?confirm_name=` or in a JSON body (some clients drop the body of a DELETE).
+        let confirm: unknown = q.get("confirm_name") ?? undefined;
+        if (confirm === undefined && Number(req.headers["content-length"] ?? 0) > 0) confirm = parseOrThrow(employeeDeleteSchema, await this.readJson(req)).confirm_name;
+        else await noBody();
+        return this.json(res, 200, staff.deleteEmployee(key, id, confirm));
+      }
+      case "/v1/employees/{ref}/sync": {
+        need("staff", "create");
+        await noBody();
+        const out = await staff.syncEmployee(key, id);
+        if (res.destroyed) return;
+        return this.json(res, 200, out);
+      }
+      case "/v1/employees/{ref}/files":
+        need("staff", "read");
+        return this.json(res, 200, staff.listFiles(key, id));
+      case "/v1/employees/{ref}/files/{path}": {
+        if (method === "PUT") {
+          need("staff", "upload");
+          const body = await this.readBody(req, res, PROFILE_FILE_MAX, "upload_too_large", "Tệp hồ sơ lớn hơn 4 MB");
+          const out = await staff.writeFile(key, id, sub, body);
+          if (res.destroyed) return;
+          return this.json(res, 200, out);
+        }
+        need("staff", "read");
+        const f = staff.readFile(key, id, sub);
+        return this.bytes(res, 200, f.bytes, profileMime(f.path), { ETag: `"${f.sha256}"` }, method === "HEAD");
+      }
+      case "/v1/employees/{ref}/snapshots":
+        need("staff", "read");
+        return this.json(res, 200, staff.listSnapshots(key, id));
+      case "/v1/employees/{ref}/snapshots/{id}/restore": {
+        need("staff", "create");
+        await noBody();
+        const out = await staff.restore(key, id, sub);
+        if (res.destroyed) return;
+        return this.json(res, 200, out);
+      }
+      case "/v1/employees/{ref}/account": {
+        need("staff", "create");
+        const out = method === "POST" ? await staff.setAccount(key, id, await this.readJson(req)) : (await noBody(), await staff.detachAccount(key, id));
+        if (res.destroyed) return;
+        return this.json(res, 200, out);
+      }
+      case "/v1/employees/{ref}/swaps":
+        need("staff", "read");
+        return this.json(res, 200, staff.listSwaps(key, id));
+      case "/v1/employees/{ref}/swaps/{id}/retry":
+      case "/v1/employees/{ref}/swaps/{id}/undo": {
+        need("staff", "create");
+        await noBody();
+        const out = r.template.endsWith("/retry") ? await staff.retrySwap(key, id, sub) : await staff.undoSwap(key, id, sub);
+        if (res.destroyed) return;
+        return this.json(res, 200, out);
+      }
+      case "/v1/employees/{ref}/export-link":
+        need("staff", "read");
+        await noBody();
+        return this.json(res, 200, staff.exportLink(key, id, q.get("snapshot"), base));
+      case "/v1/accounts":
+        need("staff", "read");
+        return this.json(res, 200, staff.listAccounts(key));
+
+      // ------------------------------------------------------------ tasks
+      case "/v1/tasks": {
+        if (method === "GET") {
+          need("read", "read");
+          return this.json(res, 200, staff.listTasks(key, { employee: q.get("employee"), status: q.get("status"), before: q.get("before"), limit: limitParam(q.get("limit"), 20) }));
+        }
+        need("generate", "create");
+        const header = checkIdempotencyKey(req.headers["idempotency-key"]);
+        // A task's prompt may be 32,000 characters, so the body limit is the chat one (256 KB), not 64 KB.
+        const { value } = await this.readJsonSized(req, API_CHAT_JSON_MAX_BYTES, "Thân JSON lớn hơn 256 KB");
+        const { body, idem } = bodyRequestId(value, header);
+        const out = staff.createTask(key, body, idem, base);
+        res.setHeader("Location", `/v1/tasks/${out.task.id}`);
+        if (out.replayed) res.setHeader("Idempotent-Replayed", "true");
+        return this.json(res, out.replayed ? 200 : 201, { task: out.task });
+      }
+      case "/v1/tasks/{code}":
+        need("read", "read");
+        return this.json(res, 200, staff.getTask(key, id, base));
+      case "/v1/tasks/{code}/wait": {
+        need("read", "read");
+        const seconds = intParam(q.get("timeout"), "timeout", 0, TASK_WAIT_MAX_S, TASK_WAIT_DEFAULT_S);
+        const gone = disconnectSignal(res);
+        try {
+          const out = await staff.waitTask(key, id, seconds, base, gone.signal);
+          if (res.destroyed) return;
+          return this.json(res, 200, out);
+        } finally {
+          gone.dispose();
+        }
+      }
+      case "/v1/tasks/{code}/messages": {
+        need("generate", "create");
+        const { value } = await this.readJsonSized(req, API_CHAT_JSON_MAX_BYTES, "Thân JSON lớn hơn 256 KB");
+        return this.json(res, 200, staff.replyTask(key, id, value, base));
+      }
+      case "/v1/tasks/{code}/cancel":
+        need("generate", "read");
+        await noBody();
+        return this.json(res, 200, staff.cancelTask(key, id, base));
+      case "/v1/tasks/{code}/rerun":
+        need("generate", "create");
+        await noBody();
+        return this.json(res, 200, staff.rerunTask(key, id, base));
+    }
+    throw new ApiError(404, "not_found", "Không có đường dẫn này");
+  }
+
   // ================================================================ helpers
   private async auth(req: IncomingMessage, c: Ctx, base: string): Promise<KeyCtx> {
     const token = bearerToken(req.headers.authorization);
@@ -509,6 +743,14 @@ export class ApiServer {
     const data = Buffer.from(JSON.stringify(body), "utf8");
     this.common(res);
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": String(data.length) });
+    res.end(headOnly ? undefined : data);
+  }
+
+  /** Bytes held in memory (a profile file, an employee ZIP) — never a file path, so nothing outside the store is served. */
+  private bytes(res: ServerResponse, status: number, data: Buffer, mime: string, headers: Record<string, string> = {}, headOnly = false): void {
+    this.common(res);
+    for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+    res.writeHead(status, { "Content-Type": mime, "Content-Length": String(data.length) });
     res.end(headOnly ? undefined : data);
   }
 

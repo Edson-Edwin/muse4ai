@@ -1,9 +1,12 @@
+import type { SecretStore } from "../shared/platform";
 import { museExtendEligibility, museExtendPathReason, museWaitReason, validateMuseExtend, nextMuseChainStep, MUSE_EXTEND_MAX_STEPS, MUSE_EXTEND_TIMEOUT_MS } from "../shared/museExtend";
 import { createHash, randomBytes } from "node:crypto";
 import { onGenericFailure, onQuotaLimit, isExpiredTimedState, acceptsWork, ACCOUNT_LABEL } from "../shared/accountMachine";
 import { enabledCapabilities, VERIFIED_CAPABILITIES, VIBES_CAPABILITIES } from "../shared/capabilities";
 import { COOLDOWN_MS, FAIL_LIMIT, FAIL_WINDOW_MS, QUOTA_AUTO_READS_MAX } from "../shared/constants";
 import { failQuotaRead, mergeQuotaRead, quotaBlock, quotaRank, quotaReadReason, quotaView, quotaWantsStartupRead } from "../shared/quota";
+import { autoWorkOf, ROTATION_NOTES, rotationWaitNote, type AutoWork } from "../shared/employee/accounts";
+import { isTaskTurnRequest } from "../shared/employee/tasks";
 import {
   classifyAuthMe,
   extendEligibility,
@@ -69,9 +72,10 @@ import { validateAlias, validatePrompt } from "../shared/validate";
 import { AbortedError, AdapterError, type MediaRef, type MuseAdapter, type ObserveResult, type ProxyTestResult, type VibesAdapter, sleep, throwIfAborted } from "./adapter/types";
 import { InvalidMediaError, type MediaStore } from "./media";
 import type { ChainRow, JobRow, Repo, VibesPrivate } from "./repo";
+import { CommandError } from "./commandError";
 
 export interface Notice {
-  kind: "batch_done" | "needs_login" | "checkpoint" | "account_paused" | "review" | "disk" | "ui_changed" | "info" | "vibes" | "chain" | "chain_done" | "quota" | "oauth";
+  kind: "batch_done" | "needs_login" | "checkpoint" | "account_paused" | "review" | "disk" | "ui_changed" | "info" | "vibes" | "chain" | "chain_done" | "quota" | "oauth" | "task_done" | "task_failed";
   title: string;
   body: string;
   route: string;
@@ -114,6 +118,10 @@ export interface LoginProgress {
 const HOLD_OFF = "Vibes đang tắt cho tài khoản này";
 const HOLD_IDENTITY = "Phiên Vibes đã đổi tài khoản — chờ anh chọn";
 const OWNER_REMOVED = "Tài khoản sở hữu video nguồn đã bị xoá";
+const STAFF_TURN_RETRY = "Lượt này thuộc một việc của nhân viên — hãy bấm “Chạy lại” ở việc đó";
+const STAFF_TURN_ACCOUNT = "Lượt này thuộc một việc của nhân viên nên chỉ chạy trên tài khoản của nhân viên đó";
+/** A “Hỏi đáp” turn that only one account may run (a conversation of that account, an employee's turn). */
+const CHAT_ACCOUNT_REMOVED = "Tài khoản của lượt hỏi đáp này đã bị xoá";
 
 export interface CoordinatorDeps {
   repo: Repo;
@@ -128,6 +136,8 @@ export interface CoordinatorDeps {
   /** R41f — tests shorten the 15-minute login step limit. */
   loginStepTimeoutMs?: number;
   vault: { set(ref: string, value: string): void; get(ref: string): string | null; delete(ref: string): void };
+  /** Build 4.0 (AC-LNX-03): how this machine keeps secrets, for Cài đặt › Bảo mật. */
+  secretStore?: () => SecretStore;
   testProxy: (proxyId: string) => Promise<ProxyTestResult>;
   emit: (type: string, payload: unknown) => void;
   notify: (n: Notice) => void;
@@ -145,16 +155,29 @@ export interface CoordinatorDeps {
   uiPagesPerAccount?: number;
   /** Free physical memory (R99 extra UI page gate). */
   freeMemBytes?: () => number;
+  /** Build 4.0 AC-EMP-06 — the account has just been removed: its employee keeps its files and needs an account. */
+  /** Told after the account's row is gone; `alias` is the name it had. */
+  accountRemoved?: (accountId: string, alias: string) => void;
+  /**
+   * Build 4.0 AC-ROT-01/02 — the employee an account works for, if any, and whether that employee has a task queued
+   * or running. Absent = no account belongs to anyone (every account takes automatic work).
+   */
+  staffOf?: (accountId: string) => { busy: boolean } | null;
+  /**
+   * Build 4.0 P5 — told after a job row changed, with the stored row (the task service follows the “Hỏi đáp” jobs
+   * that run an employee's turn). Called in the middle of the coordinator's own step: a listener must not call back
+   * into the coordinator before that step has returned.
+   */
+  jobChanged?: (job: JobRow) => void;
+  /** Told after an account's state, hold or settings changed (tasks waiting for the account look again). */
+  accountChanged?: (accountId: string) => void;
 }
 
-export class CommandError extends Error {
-  constructor(message: string, public code = "invalid") {
-    super(message);
-  }
-}
+export { CommandError };
 
 interface Lease {
-  kind: "job" | "login" | "check" | "takeover" | "quota" | "proxy";
+  /** `employee` (Build 4.0): an employee's profile is being loaded onto the account — nothing else may start on it. */
+  kind: "job" | "login" | "check" | "takeover" | "quota" | "proxy" | "employee";
   jobId?: string;
   abort?: AbortController;
   /** Site of the job (R3: one job per account across both sites). */
@@ -427,6 +450,7 @@ export class Coordinator {
       version: this.d.version,
       ...this.engineExtra,
       bridge: this.exec.bridge(),
+      ...(this.d.secretStore ? { secretStore: this.d.secretStore() } : {}),
     };
   }
 
@@ -444,6 +468,7 @@ export class Coordinator {
       currentJobId: first?.jobId ?? null,
       currentSite: first ? first.site : null,
       quotaReading: l?.kind === "quota",
+      profileLoading: l?.kind === "employee",
       execution: this.exec.view(this.d.channelFor ? a : { ...a, execMode: "ui" }, runningHttp, runs.length - runningHttp),
     };
   }
@@ -455,6 +480,38 @@ export class Coordinator {
 
   private accountsView(): Account[] {
     return this.repo.listAccounts().map((a) => this.withLease(a));
+  }
+
+  /** Every account as the app shows it (state, quota, what runs on it). */
+  accounts(): Account[] {
+    return this.accountsView();
+  }
+
+  /** One account as the window shows it (what holds it included), or null. */
+  account(id: string): Account | null {
+    return this.accountView(id);
+  }
+
+  /**
+   * Build 4.0 AC-SWP-07 — takes an account that is doing nothing out of scheduling while an employee's profile is
+   * loaded onto it: no job, sign-in, takeover, check or proxy change starts until `release`. Null when the account
+   * is already doing one of those (the caller refuses with “busy”). `signal` aborts if the account is removed meanwhile.
+   */
+  holdForEmployee(id: string): { release(): void; signal: AbortSignal } | null {
+    if (this.stopped || !this.repo.getAccount(id) || this.leases.has(id) || this.runsOn(id).length) return null;
+    const abort = new AbortController();
+    const lease: Lease = { kind: "employee", abort };
+    this.leases.set(id, lease);
+    this.emitAccount(id);
+    return {
+      signal: abort.signal,
+      release: () => {
+        if (this.leases.get(id) !== lease) return;
+        this.leases.delete(id);
+        this.emitAccount(id);
+        this.requestSchedule();
+      },
+    };
   }
 
   private accountView(id: string): Account | null {
@@ -496,12 +553,25 @@ export class Coordinator {
   }
 
   private emitJob(j: JobRow | null | undefined): void {
-    if (j) this.d.emit("job", publicJob(j));
+    if (!j) return;
+    this.d.emit("job", publicJob(j));
+    this.tell("job", () => this.d.jobChanged?.(j));
   }
 
   private emitAccount(id: string): void {
     const a = this.accountView(id);
-    if (a) this.d.emit("account", a);
+    if (!a) return;
+    this.d.emit("account", a);
+    this.tell("account", () => this.d.accountChanged?.(id));
+  }
+
+  /** A listener of the rest of the app must never break the step that reports to it. */
+  private tell(what: string, fn: () => void): void {
+    try {
+      fn();
+    } catch (e) {
+      this.d.log("error", "coordinator", "listener failed", { what, error: String((e as Error)?.stack ?? e).slice(0, 400) });
+    }
   }
 
   private emitCounts(): void {
@@ -738,6 +808,7 @@ export class Coordinator {
         httpDegraded: httpBuild && this.exec.healthOf(a.id).state !== "healthy" && this.exec.healthOf(a.id).state !== "unknown",
         locked: !!lease && lease.kind !== "quota",
         mainPageBusy: lease?.kind === "quota",
+        autoWork: this.autoWork(a),
       };
     });
     const queued = queuedRows.map((j) => ({
@@ -771,7 +842,21 @@ export class Coordinator {
       uiPagesUsed,
       memoryForExtraPage: (this.d.freeMemBytes?.() ?? Infinity) >= UI_PAGE_MIN_FREE_BYTES,
     });
+    // AC-ROT-04 — an automatic job that waits only because every account is kept for an employee says so (a note,
+    // not an error), and stops saying so once an account could take it.
+    const assigned = new Set(assignments.map((a) => a.jobId));
+    for (const j of queuedRows) {
+      if (assigned.has(j.id) || j.accountPref !== "auto" || j.boundAccountId) continue;
+      const note = rotationWaitNote(j.kind, sched);
+      if (note ? j.errorMessage !== note : !!j.errorMessage && ROTATION_NOTES.has(j.errorMessage)) this.emitJob(this.repo.updateJob(j.id, { errorClass: note ? null : j.errorClass, errorMessage: note }, now));
+    }
     for (const a of assignments) this.startRun(a.jobId, a.accountId, false, a.path);
+  }
+
+  /** AC-ROT-01/02 — what “Tự động” work an account takes: all of it unless it belongs to an employee. */
+  private autoWork(a: Account): AutoWork {
+    const staff = this.d.staffOf?.(a.id) ?? null;
+    return autoWorkOf({ staffed: !!staff, mediaWhenStaffed: a.mediaWhenStaffed, employeeBusy: !!staff?.busy });
   }
 
   /** Kinds and sizes of a job's attachments (path capability, §4.2). */
@@ -1794,6 +1879,12 @@ export class Coordinator {
     clientRequestId: string;
     conversationId?: string | null;
     api?: { keyId: string; fingerprint: string };
+    /**
+     * Build 4.0 AC-TSK-03 — the turn belongs to the named account and to no other (an employee's turn runs on the
+     * account that carries its files): it is never moved to automatic choice, and is cancelled unsent when that
+     * account is removed.
+     */
+    bind?: boolean;
   }): string {
     const existing = this.repo.jobsByClientRequest(input.clientRequestId);
     if (existing.length) return existing[0].id;
@@ -1821,6 +1912,10 @@ export class Coordinator {
       bound = conv.accountId;
       accountPref = conv.accountId;
     } else if (accountPref !== "auto" && !this.repo.getAccount(accountPref)) throw new CommandError("Tài khoản không còn", "not_found");
+    if (input.bind && !bound) {
+      if (accountPref === "auto") throw new CommandError("Tài khoản không còn", "not_found");
+      bound = accountPref;
+    }
     const needs = jobNeeds({ kind: "chat", mode: "text", attachments: this.attachmentNeeds(refIds), continues: !!convId });
     const accounts = this.repo.listAccounts().filter((a) => !bound || a.id === bound);
     const modes = accounts.map((a) => (this.d.channelFor ? a.execMode : "ui"));
@@ -1854,7 +1949,11 @@ export class Coordinator {
     return id;
   }
 
-  cancelJob(jobId: string): JobRow {
+  /**
+   * `stopRemote` (Build 4.0 AC-TSK-09): besides stopping the wait on this machine, a turn Muse already has on the
+   * direct channel is told to stop there too — asked once, never waited for, and the local result does not depend on it.
+   */
+  cancelJob(jobId: string, opts: { stopRemote?: boolean } = {}): JobRow {
     const j = this.mustJob(jobId);
     if (["queued", "held", "retry_wait", "preparing"].includes(j.state)) {
       const r = this.running.get(jobId);
@@ -1869,14 +1968,29 @@ export class Coordinator {
         errorMessage: j.site === "vibes" ? "Đã ngừng chờ trên máy — Vibes có thể vẫn tạo và tính lượt" : "Đã ngừng chờ trên máy — Muse có thể vẫn tạo và tính hạn mức",
       });
       r?.abort.abort();
+      if (opts.stopRemote) this.stopRemoteTurn(j);
       return out;
     }
     if (j.state === "needs_review") return this.setJob(j, "cancelled", {});
     throw new CommandError(`Không huỷ được lượt ở trạng thái “${JOB_LABEL[j.state]}”`, "state");
   }
 
+  /** Tells Muse to stop the turn of a job sent on the direct channel. Best effort: logged, never thrown, never awaited. */
+  private stopRemoteTurn(j: JobRow): void {
+    const sid = j.remoteSessionId;
+    const ch = j.accountId && j.execPath === "http" && sid ? this.d.channelFor?.(j.accountId) : undefined;
+    if (!ch || !sid) return;
+    void ch
+      .cancelTurn(sid)
+      .then((ok) => this.d.log(ok ? "info" : "warn", "job", "remote stop", { id: j.id, accepted: ok }))
+      .catch(() => undefined);
+  }
+
   retryJob(jobId: string): JobRow {
     const j = this.mustJob(jobId);
+    // Build 4.0 AC-TSK-06 — a turn of an employee's task is sent again only at the task (“Chạy lại”), which keeps
+    // its place in the employee's line and its conversation; here it would be sent behind the task's back.
+    if (isTaskTurnRequest(j.clientRequestId)) throw new CommandError(STAFF_TURN_RETRY, "state");
     if (j.state === "failed" && !isRetryableError(j.errorClass)) throw new CommandError("Muse đã từ chối nội dung này — sửa prompt rồi gửi lại", "state");
     if (j.state !== "failed" && j.state !== "cancelled") throw new CommandError(`Không thử lại được lượt ở trạng thái “${JOB_LABEL[j.state]}”`, "state");
     const out = this.setJob(j, "queued", { accountId: null, errorClass: null, errorMessage: null, preSubmitFailures: 0, downloadAttempts: 0, remoteRef: null, submitIntentAt: null, acceptedAt: null, completedAt: null, stateUntil: null });
@@ -1904,6 +2018,7 @@ export class Coordinator {
   changeAccount(jobId: string, accountPref: string): JobRow {
     const j = this.mustJob(jobId);
     if (j.state !== "queued") throw new CommandError("Chỉ đổi tài khoản cho lượt đang chờ", "state");
+    if (isTaskTurnRequest(j.clientRequestId)) throw new CommandError(STAFF_TURN_ACCOUNT, "state"); // AC-TSK-03
     if (j.boundAccountId) throw new CommandError("Lần kéo dài chỉ chạy trên tài khoản sở hữu video nguồn", "state"); // R50
     if (accountPref !== "auto" && !this.repo.getAccount(accountPref)) throw new CommandError("Tài khoản không còn");
     const out = this.repo.updateJob(jobId, { accountPref }, this.now());
@@ -1917,6 +2032,8 @@ export class Coordinator {
     if (j.state !== "needs_review") throw new CommandError("Lượt không cần xem lại", "state");
     if (resolution === "dismiss") return this.setJob(j, "cancelled", {});
     if (resolution === "resend") {
+      // Build 4.0 AC-TSK-06 — Muse may already have this turn: only “Chạy lại” at the task sends it again.
+      if (isTaskTurnRequest(j.clientRequestId)) throw new CommandError(STAFF_TURN_RETRY, "state");
       const out = this.setJob(j, "queued", { accountId: null, remoteRef: null, submitIntentAt: null, acceptedAt: null, errorClass: null, errorMessage: null, preSubmitFailures: 0, downloadAttempts: 0 });
       this.requestSchedule();
       return out;
@@ -2093,7 +2210,7 @@ export class Coordinator {
   }
 
   // ======================================================== accounts
-  addAccount(input: { alias: string; avatar: number; proxyId?: string | null }): Account {
+  addAccount(input: { alias: string; avatar: number; proxyId?: string | null; mediaWhenStaffed?: boolean }): Account {
     const accounts = this.repo.listAccounts();
     const v = validateAlias(input.alias, accounts.map((a) => a.alias));
     if (!v.ok) throw new CommandError(v.reason);
@@ -2104,8 +2221,18 @@ export class Coordinator {
     if (!proxy) throw new CommandError("Chưa có proxy khoẻ nào trống — nhập proxy trước", "no_proxy");
     if (proxy.health !== "healthy") throw new CommandError("Proxy chưa được kiểm hoặc đang lỗi", "no_proxy");
     const acc = this.repo.insertAccount({ alias: v.value, avatar: input.avatar, proxyId: proxy.id, now: this.now() });
+    if (input.mediaWhenStaffed) this.repo.updateAccount(acc.id, { mediaWhenStaffed: true });
     this.emitAccount(acc.id);
     return this.accountView(acc.id)!;
+  }
+
+  /** AC-ROT-03 — “Vẫn dùng để tạo ảnh/video”: whether an employee's account still takes automatic image/video work. */
+  setMediaWhenStaffed(id: string, on: boolean): Account {
+    this.mustAccount(id);
+    this.repo.updateAccount(id, { mediaWhenStaffed: !!on });
+    this.emitAccount(id);
+    this.requestSchedule();
+    return this.accountView(id)!;
   }
 
   renameAccount(id: string, alias: string, avatar?: number): Account {
@@ -2699,7 +2826,7 @@ export class Coordinator {
       this.repo.updateChain(c.id, { status: "stopped", reason: OWNER_REMOVED }, now);
     }
     for (const j of this.repo.jobsInStates(["queued", "held", "retry_wait", "preparing"])) {
-      if (j.boundAccountId === id) this.setJob(j, "cancelled", { errorMessage: OWNER_REMOVED, stateUntil: null, accountId: null });
+      if (j.boundAccountId === id) this.setJob(j, "cancelled", { errorMessage: j.kind === "chat" ? CHAT_ACCOUNT_REMOVED : OWNER_REMOVED, stateUntil: null, accountId: null });
     }
     this.repo.markSourcesOwnerRemoved(id);
     for (const c of this.repo.chainsForAccount(id)) this.emitChain(c.id);
@@ -2716,6 +2843,7 @@ export class Coordinator {
     await this.d.ui.destroy(id);
     this.repo.deleteAccount(id);
     this.d.emit("account.deleted", { id });
+    this.d.accountRemoved?.(id, acc.alias);
     this.requestSchedule();
     return { removed: true };
   }

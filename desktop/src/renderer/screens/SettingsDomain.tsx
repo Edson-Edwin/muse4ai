@@ -5,6 +5,7 @@ import type { AgentUrl, ApiDomainProxy, ApiStatus, DomainState, DomainStep, Doma
 import { Confirm } from "../components/Overlay";
 import { Button, Field, IconButton, Pill, Segmented, Spinner, TextInput } from "../components/ui";
 import { act, call } from "../lib/api";
+import { IS_LINUX } from "../lib/platform";
 import { pushToast } from "../lib/store";
 import { cx } from "../lib/ui";
 import { t } from "@shared/i18n";
@@ -137,7 +138,9 @@ function Guide({ api }: { api: ApiStatus }) {
   const [fwOpen, setFwOpen] = useState(false);
   const [sample, setSample] = useState<"caddy" | "nginx">("caddy");
   const ip = d.publicIp;
-  const fw = `New-NetFirewallRule -DisplayName "Muse4AI HTTPS" -Direction Inbound -Program "${d.caddyPath ?? "caddy.exe"}" -Protocol TCP -LocalPort 80,443 -Action Allow`;
+  const fw = IS_LINUX ? "sudo ufw allow 80,443/tcp" : `New-NetFirewallRule -DisplayName "Muse4AI HTTPS" -Direction Inbound -Program "${d.caddyPath ?? "caddy.exe"}" -Protocol TCP -LocalPort 80,443 -Action Allow`;
+  // Linux keeps ports below 1024 for programs with the right to bind them; the app's own Caddy gets it once.
+  const setcap = `sudo setcap cap_net_bind_service=+ep "${d.caddyPath ?? "caddy"}"`;
   return (
     <div className="flex flex-col gap-3 rounded-md bg-ink/[0.03] p-4">
       <h3 className="text-sm font-semibold text-ink">{t("Việc anh cần làm")}</h3>
@@ -153,12 +156,22 @@ function Guide({ api }: { api: ApiStatus }) {
           <span className="text-sm text-ink-2">{t("2. Mở cổng TCP 80 và 443 ở tường lửa của nhà cung cấp VPS (hoặc chuyển cổng trên router).")}</span>
           <button type="button" onClick={() => setFwOpen((o) => !o)} aria-expanded={fwOpen} className="inline-flex w-fit items-center gap-1 rounded-md text-sm font-medium text-ink-2 hover:text-ink">
             <ChevronDown className={cx("size-4 transition-transform", fwOpen && "rotate-180")} aria-hidden />
-            {t("Tường lửa Windows (quản trị viên chạy)")}
+            {IS_LINUX ? t("Tường lửa của máy (cần quyền quản trị)") : t("Tường lửa Windows (quản trị viên chạy)")}
           </button>
           {fwOpen && (
             <>
-              <p className="text-xs text-ink-3">{t("Chỉ cần khi tường lửa Windows đang chặn. Mở PowerShell bằng quyền quản trị viên rồi chạy — app không tự sửa tường lửa.")}</p>
+              <p className="text-xs text-ink-3">
+                {IS_LINUX
+                  ? t("Chỉ cần khi tường lửa của máy (ví dụ ufw) đang chặn — app không tự sửa tường lửa.")
+                  : t("Chỉ cần khi tường lửa Windows đang chặn. Mở PowerShell bằng quyền quản trị viên rồi chạy — app không tự sửa tường lửa.")}
+              </p>
               <Copyable text={fw} label={t("Chép lệnh mở tường lửa")} />
+            </>
+          )}
+          {IS_LINUX && (
+            <>
+              <span className="mt-1.5 text-sm text-ink-2">{t("3. Cho Caddy quyền mở cổng 80 và 443 — Linux chỉ cho chương trình có quyền mở cổng dưới 1024. Bật tên miền một lần để app tải Caddy về, chạy lệnh dưới, rồi tắt và bật lại tên miền. Làm lại khi app tải bản Caddy mới.")}</span>
+              <Copyable text={setcap} label={t("Chép lệnh cấp quyền cho Caddy")} />
             </>
           )}
         </div>

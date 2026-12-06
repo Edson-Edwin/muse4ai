@@ -2,7 +2,8 @@
 """Guide screenshots pipeline (Build 3.0, R3-SHOT): PNG captures -> WebP 2x/1x + OCR privacy gate + manifest.
 
 Input: a folder of lossless captures named "<id>.<en|vi>.png", taken at 1440x900 CSS px and 2x (2880x1800)
-from the isolated test-mode lab on the Windows VPS (synthetic profile), or a 2x crop of one region.
+from an isolated test-mode lab (synthetic profile) — the Windows VPS lab (docs-capture.js) or, since Build 4.0,
+the Linux Xvfb lab (docs-lab-linux.mjs) — or a 2x crop of one region.
 
 Output:
   content/shots/<id>.<locale>.webp      2x, quality 82 stepping down to 72 until <= 180 KB
@@ -32,7 +33,10 @@ MAX_2X = 180 * 1024
 FULL = (2880, 1800)
 
 VI_LETTERS = re.compile(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", re.I)
-LANG_SWITCH = re.compile(r"T[iíì][eéếè]{1,2}ng\s*Vi[eéệẹ]{1,2}t", re.I)
+# The sidebar's language switch label. The English OCR model reads "Tiếng Việt" as "Tiéng Viét" and, on a busy
+# sidebar, sometimes drops the first two letters ("éngViét"); both are the label, not leaked Vietnamese UI. The exact
+# check of the page text (domVi in capture-log.jsonl) still runs for every English shot.
+LANG_SWITCH = re.compile(r"(?:T[iíì])?[eéếè]{1,2}ng\s*Vi[eéệẹ]{1,2}t", re.I)
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}")
 KEY = re.compile(r"msk_([A-Za-z0-9_\-]{8,})", re.I)
 # Masked keys render as bullets; OCR reads them back as runs of round letters (e.g. "seccecccecest").

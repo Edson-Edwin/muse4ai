@@ -4,7 +4,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { FakeAdapter, type FakeConfig } from "../src/main/adapter/fake";
 import { FakeVibesAdapter, type FakeVibesConfig } from "../src/main/adapter/vibes/fake";
-import { Coordinator, type LoginResult, type Notice } from "../src/main/coordinator";
+import { Coordinator, type CoordinatorDeps, type LoginResult, type Notice } from "../src/main/coordinator";
 import { openDatabase, type SqliteModule } from "../src/main/db";
 import { MediaStore, readImageSize } from "../src/main/media";
 import { defaultSettings, Repo } from "../src/main/repo";
@@ -91,6 +91,10 @@ export function makeHarness(
     freeMemBytes?: () => number;
     /** Current Muse-only product; old adapter tests explicitly retain their legacy fixture. */
     museOnly?: boolean;
+    /** Build 4.0 — told when an account has been removed (the employee service detaches its employee). */
+    accountRemoved?: (accountId: string) => void;
+    /** Build 4.0 — how employees and their tasks are joined to the coordinator (`staffHooks`, as in main.ts). */
+    hooks?: Partial<Pick<CoordinatorDeps, "accountRemoved" | "staffOf" | "jobChanged" | "accountChanged">>;
   } = {},
 ): Harness {
   const dir = opts.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "muse-test-"));
@@ -183,6 +187,8 @@ export function makeHarness(
       : {}),
     uiPagesPerAccount: opts.uiPagesPerAccount,
     freeMemBytes: opts.freeMemBytes,
+    accountRemoved: opts.accountRemoved,
+    ...opts.hooks,
   });
   return {
     dir,

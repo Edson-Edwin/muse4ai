@@ -88,6 +88,7 @@ const ACC_COLS: Record<string, string> = {
   execMode: "exec_mode",
   maxConcurrent: "max_concurrent",
   uiMaxConcurrent: "ui_max_concurrent",
+  mediaWhenStaffed: "media_when_staffed",
 };
 const PROXY_COLS: Record<string, string> = {
   label: "label",
@@ -235,7 +236,7 @@ export type JobRow = Job & JobExtra;
 export class Repo {
   private rev = 0;
   constructor(public db: Database) {
-    for (const t of ["accounts", "proxies", "batches", "jobs", "assets", "extend_chains"]) {
+    for (const t of ["accounts", "proxies", "batches", "jobs", "assets", "extend_chains", "employees", "employee_swaps", "employee_tasks"]) {
       const r = db.prepare(`SELECT MAX(rev) m FROM ${t}`).get() as { m: number | null };
       this.rev = Math.max(this.rev, r.m ?? 0);
     }
@@ -248,15 +249,25 @@ export class Repo {
     return this.rev;
   }
 
+  private txDepth = 0;
+  /**
+   * Runs `fn` as one transaction. Calls nest (Build 4.0: the employee store composes its writes with the caller's):
+   * an inner call is a savepoint, so an inner failure undoes only its own writes and the outer one still decides.
+   */
   tx<T>(fn: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE");
+    const depth = this.txDepth;
+    const sp = `sp_${depth}`;
+    this.db.exec(depth === 0 ? "BEGIN IMMEDIATE" : `SAVEPOINT ${sp}`);
+    this.txDepth = depth + 1;
     try {
       const out = fn();
-      this.db.exec("COMMIT");
+      this.db.exec(depth === 0 ? "COMMIT" : `RELEASE ${sp}`);
       return out;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      this.db.exec(depth === 0 ? "ROLLBACK" : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
       throw e;
+    } finally {
+      this.txDepth = depth;
     }
   }
 
@@ -334,6 +345,7 @@ export class Repo {
     execMode: (["auto", "http", "ui"].includes(String(r.exec_mode)) ? r.exec_mode : EXEC_DEFAULTS.mode) as ExecMode,
     maxConcurrent: r.max_concurrent === undefined || r.max_concurrent === null ? EXEC_DEFAULTS.maxConcurrent : Number(r.max_concurrent),
     uiMaxConcurrent: r.ui_max_concurrent === undefined || r.ui_max_concurrent === null ? EXEC_DEFAULTS.uiMaxConcurrent : Number(r.ui_max_concurrent),
+    mediaWhenStaffed: Number(r.media_when_staffed ?? 0) === 1,
     vibes: this.mapVibes(r),
     createdAt: Number(r.created_at),
     rev: Number(r.rev),

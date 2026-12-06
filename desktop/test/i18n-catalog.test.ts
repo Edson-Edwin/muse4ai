@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG, CATALOG_PARTS } from "../src/shared/i18n/catalog";
-import { findTexts } from "./i18nKeys";
+import { findCallKeys, findTexts } from "./i18nKeys";
 
 // Build 2.0 AC-I18N-03 — every Vietnamese UI text in the source has English, renderer text goes through t(), and the
 // catalog parts never disagree.
@@ -8,7 +8,7 @@ import { findTexts } from "./i18nKeys";
 /** Vietnamese strings that are not UI text, with the reason. */
 const NOT_UI: { file: RegExp; key: RegExp; why: string }[] = [
   { file: /^main\/probe\.ts$/, key: /=>/, why: "source code of the media probe page; its two error texts are separate keys" },
-  { file: /^shared\/api\/openapi\.ts$/, key: /./, why: "OpenAPI documentation is English by rule (R122); “Hỏi đáp” names the app screen" },
+  { file: /^shared\/api\/openapi(Staff)?\.ts$/, key: /./, why: "OpenAPI documentation is English by rule (R122); “Hỏi đáp”, “Nạp thêm”… name the app's own screens and controls" },
   { file: /^renderer\/lib\/ui\.ts$/, key: /^(Mây|Sương|Gió|Nắng|Mưa|Trăng)$/, why: "suggested account names: names stay as they are in both languages" },
 ];
 
@@ -25,6 +25,13 @@ describe("AC-I18N-03 translation coverage", () => {
 
   it("every Vietnamese text in the source has an English entry", () => {
     const missing = [...new Map(texts.filter((x) => CATALOG[x.key] === undefined).map((x) => [x.key, `${x.file}:${x.line}  ${JSON.stringify(x.key)}`])).values()];
+    expect(missing, `missing English for:\n${missing.join("\n")}`).toEqual([]);
+  });
+
+  it("a text without accents handed to t(), tc() or tl() has English too (Build 4.0 AC-UI-04)", () => {
+    // Only signs, digits and {placeholders} read the same in both languages; “# Claude Code” is a Markdown heading with a product name.
+    const neutral = (k: string) => !/\p{L}/u.test(k.replace(/\{\w+\}/g, "")) || k === "# Claude Code";
+    const missing = [...new Map(findCallKeys().filter((x) => !neutral(x.key) && CATALOG[x.key] === undefined && (x.context === null || CATALOG[`${x.key}@@${x.context}`] === undefined)).map((x) => [x.key, `${x.file}:${x.line}  ${JSON.stringify(x.key)}`])).values()];
     expect(missing, `missing English for:\n${missing.join("\n")}`).toEqual([]);
   });
 

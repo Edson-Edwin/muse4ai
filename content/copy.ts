@@ -153,9 +153,10 @@ export const HOME = {
   ),
   chatYou: l("Make a clean product photo of our handmade ceramic mug for the shop page.", "Làm giúp mình ảnh sản phẩm chiếc cốc gốm thủ công để đăng lên shop nhé."),
   chatAgent: l("On it — I asked Muse. Here's your photo.", "Có ngay — mình đã nhờ Muse. Ảnh của bạn đây."),
-  filmTitle: l("A 28-second film, made by Muse", "Phim 28 giây, Muse làm"),
+  filmMedia: { en: "brand-film-en", vi: "brand-film" },
+  filmTitle: l("A 33-second film, made with Muse", "Phim 28 giây, Muse làm"),
   filmBody: l(
-    "Every scene, voice and sound in this film came from Muse through Muse4AI: one starting picture, six scenes, then the titles and music added on top. The narration is in Vietnamese.",
+    "Andrew's scenes and English voice were generated with Muse through Muse4AI from one starting picture. English titles, mascots, Lyria music and short sound effects were added in post-production.",
     "Mọi cảnh, giọng nói và âm thanh trong phim này đều đến từ Muse qua Muse4AI: một ảnh mở đầu, sáu cảnh, rồi chữ và nhạc ghép thêm.",
   ),
   filmNote: l(

@@ -2,11 +2,13 @@ import { AlertTriangle, Check, ChevronDown, Copy, ExternalLink, KeyRound, Plus, 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { API_KEY_MAX_ACTIVE, API_KEY_NAME_MAX } from "@shared/api/constants";
 import { formatDateTime, formatTime } from "@shared/format";
+import { API_SCOPE_LABEL, widestScope } from "@shared/api/scope";
 import type { ApiAccess, ApiKeyView, ApiRequestLog, ApiScope, ApiStatus, OAuthClient } from "@shared/types";
 import { Confirm, Dialog } from "../components/Overlay";
 import { Button, Field, IconButton, Pill, Segmented, Spinner, Switch, TextInput } from "../components/ui";
 import { agentTemplates, pickAgentUrl } from "../lib/agentTemplates";
 import { act, call } from "../lib/api";
+import { IS_LINUX } from "../lib/platform";
 import { pushToast, useUi } from "../lib/store";
 import { cx } from "../lib/ui";
 import { AddressPicker, DOMAIN_MSG, DomainCard, UNREACHABLE_NOTE } from "./SettingsDomain";
@@ -21,7 +23,12 @@ const ACCESS_OPTIONS: { value: ApiAccess; label: string }[] = [
   { value: "cloudflare_named", label: "Đường hầm có tên" },
 ];
 
-const SCOPE_LABEL: Record<ApiScope, string> = { generate: "Tạo và huỷ", read: "Chỉ xem tình trạng" };
+const SCOPE_LABEL = API_SCOPE_LABEL;
+const SCOPE_HINT: Record<ApiScope, string> = {
+  generate: "Gửi lượt, huỷ lượt, xem và tải kết quả của chính khoá này; giao việc cho nhân viên và xem việc mình giao.",
+  read: "Chỉ xem tình trạng máy: số tài khoản sẵn sàng, kiểu tạo đang bật. Không gửi được lượt và không thấy lượt của khoá khác — hợp cho bảng theo dõi hoặc bước kiểm tra trước khi gửi.",
+  staff: "Mọi quyền của “Tạo và huỷ”, cộng thêm: tạo, sửa, xoá nhân viên; đọc và sửa bộ nhớ của họ; đổi tài khoản; xuất, nhập ZIP; xem việc của mọi khoá. Chỉ trao cho agent bạn tin như chính mình.",
+};
 
 function copy(text: string, what = t("Đã chép")) {
   void navigator.clipboard.writeText(text).then(
@@ -247,12 +254,16 @@ function TunnelState({ api }: { api: ApiStatus }) {
 function AccessDetail({ api }: { api: ApiStatus }) {
   if (api.access === "local") return <p className="text-sm text-ink-2">{t("Chỉ chương trình chạy trên máy này (ví dụ Claude Code, n8n cài cùng máy) gọi được, qua địa chỉ {localUrl}.", { localUrl: api.localUrl ?? `http://127.0.0.1:${api.port}` })}</p>;
   if (api.access === "lan") {
-    const fw = `New-NetFirewallRule -DisplayName "Muse4AI API" -Direction Inbound -Protocol TCP -LocalPort ${api.port} -Action Allow -Profile Private`;
+    const fw = IS_LINUX ? `sudo ufw allow ${api.port}/tcp` : `New-NetFirewallRule -DisplayName "Muse4AI API" -Direction Inbound -Protocol TCP -LocalPort ${api.port} -Action Allow -Profile Private`;
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-ink-2">{t("Máy trong mạng nội bộ hoặc Tailscale gọi được; địa chỉ từ Internet công cộng bị từ chối. Địa chỉ của máy này:")}</p>
         {api.lanUrls.length ? api.lanUrls.map((u) => <CodeLine key={u} text={u} label={t("Chép địa chỉ")} />) : <p className="text-sm text-ink-2">{t("Không thấy địa chỉ mạng riêng nào.")}</p>}
-        <p className="text-sm text-ink-2">{t("Nếu máy khác không gọi tới được, quản trị viên mở tường lửa Windows bằng lệnh PowerShell dưới (app không tự sửa tường lửa):")}</p>
+        <p className="text-sm text-ink-2">
+          {IS_LINUX
+            ? t("Nếu máy khác không gọi tới được, mở cổng ở tường lửa của máy (app không tự sửa tường lửa). Với ufw, chạy lệnh dưới:")
+            : t("Nếu máy khác không gọi tới được, quản trị viên mở tường lửa Windows bằng lệnh PowerShell dưới (app không tự sửa tường lửa):")}
+        </p>
         <CodeLine text={fw} label={t("Chép lệnh mở tường lửa")} />
       </div>
     );
@@ -272,6 +283,7 @@ function AccessDetail({ api }: { api: ApiStatus }) {
 }
 
 function NamedTunnelForm({ api }: { api: ApiStatus }) {
+  const plainStore = useUi((x) => x.snap?.engine?.secretStore?.level === "plain");
   const [host, setHost] = useState(api.namedHost);
   const [token, setToken] = useState("");
   const [replacing, setReplacing] = useState(!api.tunnel.hasToken);
@@ -297,7 +309,7 @@ function NamedTunnelForm({ api }: { api: ApiStatus }) {
           <TextInput id="named-host" value={host} onChange={(e) => setHost(e.target.value)} placeholder={t("muse.tenmiencuaanh.com")} autoComplete="off" spellCheck={false} />
         </Field>
         {needToken ? (
-          <Field label={t("Token đường hầm")} htmlFor="named-token" hint={t("Lưu mã hoá bằng Windows, không hiện lại")}>
+          <Field label={t("Token đường hầm")} htmlFor="named-token" hint={plainStore ? t("Máy không có kho khoá: lưu không mã hoá, không hiện lại") : IS_LINUX ? t("Lưu mã hoá bằng kho khoá của máy, không hiện lại") : t("Lưu mã hoá bằng Windows, không hiện lại")}>
             <TextInput id="named-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} />
           </Field>
         ) : (
@@ -378,7 +390,7 @@ function KeysCard({ api }: { api: ApiStatus }) {
                     <div className="truncate font-mono text-xs text-ink-3">{k.prefix}…</div>
                   </td>
                   <td className="py-2.5 pr-3">
-                    <Pill tone={k.scope === "generate" ? "accent" : "neutral"}>{t(SCOPE_LABEL[k.scope])}</Pill>
+                    <Pill tone={k.scope === "staff" ? "attention" : k.scope === "generate" ? "accent" : "neutral"}>{t(SCOPE_LABEL[k.scope])}</Pill>
                   </td>
                   <td className="py-2.5 pr-3 text-xs text-ink-2">{formatDateTime(k.createdAt)}</td>
                   <td className="py-2.5 pr-3 text-xs text-ink-2">{k.lastUsedAt ? formatDateTime(k.lastUsedAt) : t("Chưa dùng")}</td>
@@ -485,7 +497,7 @@ function AppsCard({ api }: { api: ApiStatus }) {
                   <div className="truncate font-mono text-xs text-ink-3">{c.id}</div>
                 </td>
                 <td className="py-2.5 pr-3">
-                  <Pill tone={c.scope.includes("generate") ? "accent" : "neutral"}>{t(c.scope.includes("generate") ? "Tạo và huỷ" : "Chỉ xem tình trạng")}</Pill>
+                  <Pill tone={widestScope(c.scope) === "staff" ? "attention" : widestScope(c.scope) === "generate" ? "accent" : "neutral"}>{t(SCOPE_LABEL[widestScope(c.scope)])}</Pill>
                 </td>
                 <td className="py-2.5 pr-3 text-xs text-ink-2">{formatDateTime(c.createdAt)}</td>
                 <td className="py-2.5 pr-3 text-xs text-ink-2">{c.lastUsedAt ? formatDateTime(c.lastUsedAt) : t("Chưa dùng")}</td>
@@ -595,8 +607,8 @@ function CreateKeyDialog({ open, onClose, api }: { open: boolean; onClose: () =>
         </Field>
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-ink">{t("Quyền")}</span>
-          <Segmented label={t("Quyền của khoá")} value={scope} onChange={setScope} options={[{ value: "generate", label: t("Tạo và huỷ") }, { value: "read", label: t("Chỉ xem tình trạng") }]} />
-          <p className="text-sm text-ink-2">{scope === "generate" ? t("Gửi lượt, huỷ lượt, xem và tải kết quả của chính khoá này.") : t("Chỉ xem tình trạng máy: số tài khoản sẵn sàng, kiểu tạo đang bật. Không gửi được lượt và không thấy lượt của khoá khác — hợp cho bảng theo dõi hoặc bước kiểm tra trước khi gửi.")}</p>
+          <Segmented label={t("Quyền của khoá")} value={scope} onChange={setScope} options={[{ value: "generate", label: t("Tạo và huỷ") }, { value: "read", label: t("Chỉ xem tình trạng") }, { value: "staff", label: t("Quản lý nhân viên") }]} />
+          <p className="text-sm text-ink-2">{t(SCOPE_HINT[scope])}</p>
         </div>
       </form>
     </Dialog>

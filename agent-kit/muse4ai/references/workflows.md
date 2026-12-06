@@ -44,3 +44,13 @@ Each recipe: plan with the user first, generate a little, show results, then con
 
 1. Use `muse_chat` with a precise prompt and ask for sources.
 2. Verify the important facts yourself before you use them.
+
+## Hand a job to a Muse employee
+
+Use this when the user names an employee ("ask the scriptwriter…") or the job needs that employee's memory and skills.
+
+1. `employee_list`; match the user's words to a `handle` by `name` and `description`. If none fits, say so — do not pick an account or create an employee yourself.
+2. `task_create` with the handle, a complete prompt (goal, material, format of the answer) and a unique `request_id`. Tell the user the task code.
+3. `task_wait` with the code. When it times out, wait again; do not assign again.
+4. Give the user `result.text` and the files. For a change, `task_reply` on the same code so the employee keeps its context.
+5. Several independent jobs: give each its own task and `request_id`, then wait for each code. Do not batch dozens without the user's go-ahead — every turn uses the account's usage.

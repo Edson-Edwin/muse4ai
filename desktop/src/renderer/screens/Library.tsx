@@ -9,6 +9,7 @@ import { Confirm, Menu, useLayer, useOverlayPresence } from "../components/Overl
 import { Button, Empty, IconButton, SectionTitle, SitePill, Spinner } from "../components/ui";
 import { act, call } from "../lib/api";
 import { useDebounced, useFocusTrap, useHotkey, useWindowWidth } from "../lib/hooks";
+import { IS_LINUX } from "../lib/platform";
 import { navigate } from "../lib/router";
 import { onEntity, pushToast, setState, useUi } from "../lib/store";
 import { assetUrl, cx, thumbUrl } from "../lib/ui";
@@ -290,7 +291,7 @@ export function Library() {
       <Confirm
         open={!!confirmTrash}
         title={t("Chuyển {confirmTrashCount} tệp vào Thùng rác?", { confirmTrashCount: confirmTrash?.length ?? 0 })}
-        body={t("Tệp được chuyển vào Thùng rác của Windows, anh vẫn khôi phục được từ đó.")}
+        body={IS_LINUX ? t("Tệp được chuyển vào Thùng rác của máy, anh vẫn khôi phục được từ đó.") : t("Tệp được chuyển vào Thùng rác của Windows, anh vẫn khôi phục được từ đó.")}
         confirmLabel={t("Chuyển vào Thùng rác")}
         danger
         onCancel={() => setConfirmTrash(null)}
@@ -491,7 +492,7 @@ export function Lightbox() {
       <Confirm
         open={confirmTrash}
         title={t("Chuyển tệp này vào Thùng rác?")}
-        body={t("Anh vẫn khôi phục được từ Thùng rác của Windows.")}
+        body={IS_LINUX ? t("Anh vẫn khôi phục được từ Thùng rác của máy.") : t("Anh vẫn khôi phục được từ Thùng rác của Windows.")}
         confirmLabel={t("Chuyển vào Thùng rác")}
         danger
         onCancel={() => setConfirmTrash(false)}

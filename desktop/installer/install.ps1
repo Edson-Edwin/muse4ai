@@ -12,6 +12,9 @@
   Muse4AI in Windows Settings › Apps (per user, HKCU) so EXE users can uninstall or roll back without the ZIP.
   -Gui shows failures in a message box (hidden runs started by the app or the uninstall window).
   Isolated lab only: MUSE4AI_TEST=1 + MUSE4AI_DATA redirect data, shortcuts and the Apps entry's data paths to that folder.
+  Build 4.0: every install writes <install folder>\bin\muse4ai.cmd (the `muse4ai` command line). The standard install
+  also adds that folder to this user's PATH so a new terminal finds `muse4ai`; -NoPath skips that, and a custom folder
+  or a lab never touches PATH (a second copy must not take over the command).
 #>
 [CmdletBinding()]
 param(
@@ -20,6 +23,7 @@ param(
   [switch]$NoLaunch,
   [switch]$Gui,
   [switch]$CloseRunning,
+  [switch]$NoPath,
   [string]$ResultFile = '',
   [ValidateSet('', 'en', 'vi')]
   [string]$Lang = '',
@@ -72,6 +76,13 @@ function Fail([string]$msg) {
 # Any error not handled below still reaches the EXE's dialog with its real reason (never a silent exit).
 trap { Fail ((T 'Setup stopped: {0}' 'Cài đặt dừng lại: {0}') -f $_.Exception.Message) }
 
+# Same function, same text in uninstall.ps1 (checked by desktop/test/installer-scripts.test.ts).
+function Test-CliRun($p) {
+  # Build 4.0: a `muse4ai` command runs Muse4AI.exe as a plain script host (resources\cli\muse4ai.mjs on its command
+  # line). It holds no data and is not "the app running". A command line we cannot read never counts as one.
+  return [bool]$p.ExecutablePath -and [bool]$p.CommandLine -and ($p.CommandLine -match '\\resources\\cli\\muse4ai\.mjs')
+}
+
 function Test-AppRunning {
   # Win32_Process sees the app in every Windows session (an RDP desktop while this runs over SSH or as another
   # logon); Get-Process returns no Path for those, which once let an install proceed over a running app.
@@ -79,9 +90,20 @@ function Test-AppRunning {
   foreach ($p in $procs) {
     # A path we cannot read is treated as running: never install over a possibly running copy.
     if (-not $p.ExecutablePath) { return $true }
+    if (Test-CliRun $p) { continue }
     if ($p.ExecutablePath.StartsWith($InstallRoot, [StringComparison]::OrdinalIgnoreCase)) { return $true }
   }
   return $false
+}
+
+# Same function, same text in uninstall.ps1 (checked by desktop/test/installer-scripts.test.ts).
+function Stop-CliRuns {
+  # A `muse4ai` command still running from this install folder keeps Muse4AI.exe open, which would block replacing
+  # or removing that version. It is ended, never the app: the command keeps nothing that could be lost.
+  $runs = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='Muse4AI.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { (Test-CliRun $_) -and $_.ExecutablePath.StartsWith($InstallRoot + '\', [StringComparison]::OrdinalIgnoreCase) })
+  foreach ($p in $runs) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch {} }
+  if ($runs.Count) { Start-Sleep -Milliseconds 500 }
 }
 
 function Get-InstalledVersions {
@@ -179,6 +201,54 @@ function Register-Uninstall([string]$version) {
   New-ItemProperty -Path $key -Name 'EstimatedSize' -Value $kb -PropertyType DWord -Force | Out-Null
 }
 
+function Save-Cli {
+  # AC-API-06: the `muse4ai` command line. One launcher that never changes with the version: it reads current.txt and
+  # starts that version's own copy with the app's runtime, so an update or a rollback needs no new file here.
+  $bin = Join-Path $InstallRoot 'bin'
+  New-Item -ItemType Directory -Force -Path $bin | Out-Null
+  $lines = @(
+    '@echo off',
+    'rem Muse4AI command line. Written by the installer; starts the version named in current.txt.',
+    'setlocal',
+    'set "M4_ROOT=%~dp0.."',
+    'set "M4_VER="',
+    'if exist "%M4_ROOT%\current.txt" set /p M4_VER=<"%M4_ROOT%\current.txt"',
+    'set "M4_APP=%M4_ROOT%\app-%M4_VER%"',
+    'if not exist "%M4_APP%\resources\cli\muse4ai.mjs" goto missing',
+    'set ELECTRON_RUN_AS_NODE=1',
+    '"%M4_APP%\Muse4AI.exe" "%M4_APP%\resources\cli\muse4ai.mjs" %*',
+    'exit /b %ERRORLEVEL%',
+    ':missing',
+    'echo muse4ai: the installed Muse4AI ^(%M4_VER%^) has no command line. Install the current version from https://muse4ai.andrewbabo.com/download 1>&2',
+    'exit /b 1'
+  )
+  $tmp = Join-Path $bin '.muse4ai.cmd.new'
+  [IO.File]::WriteAllText($tmp, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII)
+  Move-Item -Path $tmp -Destination (Join-Path $bin 'muse4ai.cmd') -Force
+}
+
+function Register-CliPath {
+  # Only the standard install and never a lab: a second copy must not take over the `muse4ai` a terminal finds.
+  # Returns whether a new terminal of this user finds the command.
+  if ($NoPath -or $labData -or ($InstallRoot -ine $defaultRoot)) { return $false }
+  $bin = Join-Path $InstallRoot 'bin'
+  $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+  try {
+    # Read and write the value as it is stored (unexpanded), so entries such as %USERPROFILE%\bin stay as they are.
+    $raw = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    $kind = if ($raw) { $envKey.GetValueKind('Path') } else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
+    $entries = @($raw.Split(';') | Where-Object { $_.Trim() })
+    foreach ($e in $entries) {
+      if ([Environment]::ExpandEnvironmentVariables($e).Trim().TrimEnd('\') -ieq $bin) { return $true }
+    }
+    $envKey.SetValue('Path', ((@($entries) + $bin) -join ';'), $kind)
+  } finally { $envKey.Close() }
+  # Windows tells running programs (Explorer, so every new terminal) about the change when a user variable is set
+  # through .NET; clearing a name nobody uses sends that notice without changing anything else.
+  try { [Environment]::SetEnvironmentVariable('MUSE4AI_PATH_NOTICE', '', 'User') } catch {}
+  return $true
+}
+
 function Write-FirstLanguage {
   # Only a language picked in the EXE, and only when the app has never saved one: an in-app choice always wins.
   if (-not $explicitLang -or $savedLang) { return }
@@ -247,6 +317,7 @@ foreach ($name in @('app.zip', 'install.ps1', 'uninstall.ps1', 'version.txt')) {
 $version = (Get-Content (Join-Path $here 'version.txt') -Raw).Trim()
 if ($version -notmatch '^[0-9A-Za-z.\-]+$') { Fail (T 'The version in the package is not valid.' 'Phiên bản trong gói không hợp lệ.') }
 Say ((T 'Package verified — version {0}' 'Gói hợp lệ — phiên bản {0}') -f $version) 'Green'
+Stop-CliRuns
 
 # ---------------------------------------------------------------- install
 New-Item -ItemType Directory -Force -Path $InstallRoot | Out-Null
@@ -294,9 +365,18 @@ Get-ChildItem -Path $InstallRoot -Directory -Filter '.staging-*' -ErrorAction Si
 Write-FirstLanguage
 # The app is installed at this point; a failure below only costs the Apps entry, never the install.
 try { Save-Tools; Register-Uninstall $version } catch { Say ((T 'Windows Apps entry not added: {0}' 'Chưa thêm được mục trong Ứng dụng của Windows: {0}') -f $_.Exception.Message) 'Yellow' }
+# The command line is an extra as well: without it the app works the same.
+$cliOnPath = $false
+$cliReady = $false
+try { Save-Cli; $cliReady = $true; $cliOnPath = Register-CliPath } catch { Say ((T 'The muse4ai command line was not set up: {0}' 'Chưa cài được dòng lệnh muse4ai: {0}') -f $_.Exception.Message) 'Yellow' }
 
 Say ''
 Say ((T 'Installed Muse4AI {0} in {1}' 'Đã cài Muse4AI {0} vào {1}') -f $version, $target) 'Green'
 Say (T 'Shortcuts are on the Start Menu and Desktop. Your data and library are kept.' 'Có lối tắt ở Start Menu và Desktop. Dữ liệu và thư viện của anh được giữ nguyên.') 'Gray'
+if ($cliOnPath) {
+  Say (T 'Command line: open a new terminal and type  muse4ai --help' 'Dòng lệnh: mở một cửa sổ dòng lệnh mới rồi gõ  muse4ai --help') 'Gray'
+} elseif ($cliReady) {
+  Say ((T 'Command line: {0}' 'Dòng lệnh: {0}') -f (Join-Path $InstallRoot 'bin\muse4ai.cmd')) 'Gray'
+}
 if (-not $NoLaunch) { Start-Process -FilePath (Join-Path $target 'Muse4AI.exe') }
 exit 0

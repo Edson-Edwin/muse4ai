@@ -15,6 +15,8 @@ import { seedDataset } from "./testSeed";
 import { SKILL_SOURCES, SKILL_ZIP_NAME, skillZip } from "@content/skill";
 import { installSkill, SkillInstallError, skillTargetInfo } from "./skillInstall";
 import { UpdateError, type Updater } from "./updater";
+import { StaffIpc } from "./employee/ipc";
+import type { Staff } from "./employee/wire";
 
 // Command dispatcher: schema-validated input → coordinator/services (AC-SEC-02). Unknown commands are rejected.
 
@@ -24,7 +26,7 @@ export interface ShellOps {
   closeWindow(): void;
   quit(force: boolean): { needsConfirm: boolean; running: number };
   quitInfo(): { running: number };
-  openFileDialog(kind: "batch" | "image" | "proxy" | "chat"): Promise<string | null>;
+  openFileDialog(kind: "batch" | "image" | "proxy" | "chat" | "employee"): Promise<string | null>;
   saveFileDialog(defaultName: string, ext: "csv" | "zip"): Promise<string | null>;
   pickDirectory(): Promise<string | null>;
   openPath(p: string): Promise<string>;
@@ -41,6 +43,8 @@ export interface ShellOps {
   /** Test mode: what the fake Usage panel shows (`null` = default, `"fail"` = the read fails). */
   testQuota?(accountId: string, text: string | null, delayMs?: number): void;
   testGw?(accountId: string, steps: Record<string, unknown>[] | undefined, opts?: { completeMs?: number; replyText?: string; replyFiles?: { name: string; mime: string; text: string }[] }): void;
+  /** Test mode: seed or remove files in an account's fake Muse home folder; returns its file paths. */
+  testMuseFs?(accountId: string, files?: { path: string; text: string }[], drop?: string[], read?: string[], faults?: Record<string, unknown>[]): { paths: string[]; texts: Record<string, string | null> };
   /** Same function the tray menu "Thoát" calls (AC-APP-03 E2E). */
   trayQuit?(): void;
   /** Same function a notification click calls: show the window and open a route. */
@@ -73,8 +77,15 @@ export class IpcDispatcher {
       onFirstFrame?: () => void;
       /** Build 3.3 — update check/download/install and rollback. */
       updater?: Updater;
+      /** Build 4.0 — employees and their tasks (the same services the agent API uses). */
+      staff?: Staff | null;
     },
-  ) {}
+  ) {
+    this.staffIpc = opts.staff ? new StaffIpc(opts.staff, sh) : null;
+  }
+  private readonly staffIpc: StaffIpc | null;
+  /** `__test.ipc`: per command, how many more calls answer late or with an error, and how often it was called. */
+  private readonly testIpc = new Map<string, { left: number; delayMs: number; fail: string | null; hits: number }>();
 
   private home(): string {
     return this.sh.homeDir?.() ?? os.homedir();
@@ -103,6 +114,17 @@ export class IpcDispatcher {
       this.opts.log("warn", "ipc", "rejected invalid input", { name: shown, issues: parsed.error.issues.length });
       return { ok: false, error: "Dữ liệu gửi lên không hợp lệ", code: "invalid_input" };
     }
+    if (this.opts.testMode && !name.startsWith("__test.")) {
+      const f = this.testIpc.get(name);
+      if (f) {
+        f.hits++;
+        if (f.left > 0) {
+          f.left--;
+          if (f.delayMs) await new Promise((r) => setTimeout(r, f.delayMs));
+          if (f.fail) return { ok: false, error: f.fail, code: "internal" };
+        }
+      }
+    }
     try {
       const data = await this.run(name as CommandName, parsed.data as Record<string, never>);
       return { ok: true, data: data ?? null };
@@ -127,9 +149,19 @@ export class IpcDispatcher {
     const c = this.coord;
     const s = this.svc;
     const a = i as unknown as Record<string, unknown> & { id: string; jobId: string; assetId: string };
+    if (StaffIpc.handles(name)) {
+      if (!this.staffIpc) throw new CommandError("Nhân viên chưa sẵn sàng", "unavailable");
+      return this.staffIpc.run(name, a);
+    }
     switch (name) {
       case "app.snapshot":
-        return { ...c.snapshot(), ...(this.opts.api ? { api: this.opts.api.status() } : {}), ...(this.opts.updater ? { update: this.opts.updater.status() } : {}) };
+        return {
+          ...c.snapshot(),
+          ...(this.opts.api ? { api: this.opts.api.status() } : {}),
+          ...(this.opts.updater ? { update: this.opts.updater.status() } : {}),
+          // Read after the coordinator's part, so its `rev` is never older than an employee in the list.
+          employees: this.opts.staff?.employees.list() ?? [],
+        };
       case "app.ping":
         return { t: Date.now() };
       case "app.markReady": {
@@ -268,6 +300,8 @@ export class IpcDispatcher {
         return c.renameAccount(a.id, String(a.alias), a.avatar as number | undefined);
       case "account.remove":
         return c.removeAccount(a.id, !!a.force);
+      case "account.setMediaWhenStaffed":
+        return c.setMediaWhenStaffed(a.id, !!a.on);
       case "account.pause":
         return c.pauseAccount(a.id);
       case "account.resume":
@@ -539,6 +573,12 @@ export class IpcDispatcher {
         }
         return null;
       }
+      case "__test.ipc": {
+        const cmd = String(a.cmd);
+        const hits = this.testIpc.get(cmd)?.hits ?? 0;
+        if (typeof a.times === "number") this.testIpc.set(cmd, { left: a.times, delayMs: Number(a.delayMs ?? 0), fail: (a.fail as string | undefined) ?? null, hits: 0 });
+        return { hits };
+      }
       case "__test.script":
         this.sh.testScript?.(String(a.accountId), a.steps as Record<string, unknown>[]);
         return null;
@@ -560,6 +600,8 @@ export class IpcDispatcher {
       case "__test.gw":
         this.sh.testGw?.(String(a.accountId), a.steps as Record<string, unknown>[] | undefined, { completeMs: a.completeMs as number | undefined, replyText: a.replyText as string | undefined, replyFiles: a.replyFiles as { name: string; mime: string; text: string }[] | undefined });
         return null;
+      case "__test.museFs":
+        return this.sh.testMuseFs?.(String(a.accountId), a.files as { path: string; text: string }[] | undefined, a.drop as string[] | undefined, a.read as string[] | undefined, a.faults as Record<string, unknown>[] | undefined) ?? null;
       case "__test.vibes":
         this.sh.testVibes?.(String(a.accountId), a.steps as Record<string, unknown>[] | undefined, a.me as unknown[] | undefined);
         return null;

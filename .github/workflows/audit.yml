@@ -73,8 +73,14 @@ jobs:
     # Real requests against the public website and the public API endpoint; never sends a job.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
       - name: Public endpoints answer and protected ones refuse anonymous callers
         run: |
           set -u
@@ -95,6 +101,14 @@ jobs:
           hdr=$(curl -s -D - -o /dev/null -X POST -H 'content-type: application/json' -d '{}' --max-time 20 https://muse.mailera.app/mcp)
           if echo "$hdr" | grep -qi '^www-authenticate:.*resource_metadata='; then echo "PASS MCP asks for OAuth"; else echo "FAIL MCP missing OAuth challenge"; fail=1; fi
           exit $fail
+      - name: The announced release is really there to download (size and SHA-256 as stated)
+        # Reads /releases/latest.json with the app's own rules, downloads the installer it names and compares both.
+        working-directory: desktop
+        env:
+          RELEASE_MANIFEST_URL: https://muse4ai.andrewbabo.com/releases/latest.json
+        run: |
+          npm ci --ignore-scripts
+          npx vitest run test/release-published.test.ts
 
   report:
     name: Open an issue when the weekly audit fails

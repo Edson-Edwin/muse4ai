@@ -1,6 +1,7 @@
-import { AlertTriangle, ArrowRightToLine, Copy, ExternalLink, Film, FolderOpen, Image as ImageIcon, Info, Maximize2, MessageSquare, MessageSquarePlus, MoreHorizontal, Play, RotateCcw, Sparkles, Wand2 } from "lucide-react";
+import { AlertTriangle, ArrowRightToLine, Copy, ExternalLink, Film, FolderOpen, IdCard, Image as ImageIcon, Info, Maximize2, MessageSquare, MessageSquarePlus, MoreHorizontal, Play, RotateCcw, Sparkles, Wand2 } from "lucide-react";
 import { memo, useState } from "react";
 import { ERROR_HINT } from "@shared/jobMachine";
+import { taskCodeOfTurnRequest } from "@shared/employee/tasks";
 import { queuedWaitLabel } from "@shared/execution";
 import { formatElapsed, formatTime } from "@shared/format";
 import type { Account, Asset } from "@shared/types";
@@ -16,7 +17,7 @@ import { navigate } from "../lib/router";
 import { pushToast, setState, useUi } from "../lib/store";
 import { cx, jobLabel, jobPhase, JOB_TONE, PHASES, thumbUrl, uid } from "../lib/ui";
 import { openChain, openExtend } from "./Extend";
-import { ChatAnswer, continueConversation, copyText } from "./ChatResult";
+import { ChatAnswer, continueConversation, copyText, OpenTaskButton } from "./ChatResult";
 import { t } from "@shared/i18n";
 
 /** One-line, short prompt for a card's accessible names (the full prompt is shown on the card). */
@@ -135,11 +136,13 @@ export const JobCard = memo(function JobCard({ job, account }: { job: JobItem; a
   const files = job.assets.filter((a) => a.kind === "file");
   const ids = media.map((a) => a.id);
   const first = media[0];
+  const taskOf = taskCodeOfTurnRequest(job.clientRequestId);
   const items: MenuItem[] = [
     ...(first ? assetMenu(first, ids) : []),
     ...(first ? [{ label: "", separator: true }] : []),
     ...(chat && job.resultText ? [{ label: t("Chép câu trả lời"), icon: <Copy className="size-4" />, onSelect: () => copyText(job.resultText ?? "", t("Đã chép câu trả lời")) }] : []),
-    ...(chat && job.conversationId && job.accountId ? [{ label: t("Hỏi tiếp"), icon: <MessageSquarePlus className="size-4" />, onSelect: () => continueConversation(job, account?.alias ?? null) }] : []),
+    ...(taskOf ? [{ label: t("Mở việc {code}", { code: taskOf }), icon: <IdCard className="size-4" />, onSelect: () => navigate(`/employees/tasks/${taskOf}`) }] : []),
+    ...(!taskOf && chat && job.conversationId && job.accountId ? [{ label: t("Hỏi tiếp"), icon: <MessageSquarePlus className="size-4" />, onSelect: () => continueConversation(job, account?.alias ?? null) }] : []),
     {
       label: t("Chép prompt"),
       icon: <Copy className="size-4" />,
@@ -148,9 +151,11 @@ export const JobCard = memo(function JobCard({ job, account }: { job: JobItem; a
         pushToast({ tone: "ok", title: t("Đã chép prompt") }, 2500);
       },
     },
-    job.operation === "extend"
-      ? { label: t("Mở chuỗi kéo dài"), icon: <ArrowRightToLine className="size-4" />, onSelect: () => job.chainId && openChain(job.chainId), disabled: !job.chainId }
-      : { label: t("Tạo lại"), icon: <RotateCcw className="size-4" />, onSelect: () => void recreate(job), disabled: inProgress },
+    ...(job.operation === "extend"
+      ? [{ label: t("Mở chuỗi kéo dài"), icon: <ArrowRightToLine className="size-4" />, onSelect: () => job.chainId && openChain(job.chainId), disabled: !job.chainId }]
+      : taskOf
+        ? [] // AC-TSK-06: a task's turn is sent again only at the task
+        : [{ label: t("Tạo lại"), icon: <RotateCcw className="size-4" />, onSelect: () => void recreate(job), disabled: inProgress }]),
     { label: t("Chi tiết"), icon: <Info className="size-4" />, onSelect: () => setState({ detailJobId: job.id }) },
   ];
   return (
@@ -207,7 +212,9 @@ export const JobCard = memo(function JobCard({ job, account }: { job: JobItem; a
           <div className="flex flex-wrap items-center gap-3 rounded-md bg-danger-soft px-4 py-3">
             <AlertTriangle className="size-4 shrink-0 text-danger-ink" aria-hidden />
             <span className="min-w-0 flex-1 text-sm text-ink">{job.errorMessage ? t(job.errorMessage) : t("Lỗi")}</span>
-            {job.errorClass === "CONTENT_REFUSED" ? (
+            {taskOf ? (
+              <OpenTaskButton code={taskOf} />
+            ) : job.errorClass === "CONTENT_REFUSED" ? (
               <Button
                 size="sm"
                 onClick={() => {

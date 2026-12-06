@@ -1,5 +1,6 @@
 // Guide screenshots + Windows checks for Build 3.0 (R3-SHOT, AC-APP-GUIDE/SKILL V), run INSIDE an isolated
-// MUSE4AI_TEST=1 lab copy of the app on Windows: load it through the lab main-process inspector with
+// MUSE4AI_TEST=1 lab copy of the app — on Windows, or on Linux under Xvfb (scripts/docs-lab-linux.mjs, Build 4.0
+// phases N and L): load it through the lab main-process inspector with
 // new Function("require","module","exports", src)(process.mainModule.require, m, m.exports), then call
 // m.exports.run(cfg). It drives the window with CDP, writes PNGs + capture-log.jsonl + run.log into cfg.shotsDir
 // and never needs a long-lived remote connection. Synthetic lab profile only — never the live app.
@@ -9,7 +10,23 @@ const { BrowserWindow } = require("electron");
 
 const REDACT = String.raw`(lab) => {
   const esc = (s) => s.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
-  const rules = [
+  const posix = lab.startsWith('/');
+  const rules = posix ? [
+    [new RegExp(esc(lab + '/data/pictures'), 'g'), '~/Pictures'],
+    [new RegExp(esc(lab + '/data/roaming'), 'g'), '~/.config/MuseStudio'],
+    [new RegExp(esc(lab + '/data/local'), 'g'), '~/.config/MuseStudio/local'],
+    [new RegExp(esc(lab + '/data'), 'g'), '~/.config/MuseStudio'],
+    [new RegExp(esc(lab + '/save'), 'g'), '~/Downloads'],
+    [new RegExp(esc(lab + '/home'), 'g'), '~'],
+    [new RegExp(esc(lab), 'g'), '~'],
+    [/\/(?:home|Users)\/[^\/\s"]+/g, '~'],
+    [/\/root(?=\/|\b)/g, '~'],
+    [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, 'Muse account'],
+    [/msk_(?!YOUR_KEY)[A-Za-z0-9_\-]{4,}/g, 'msk_••••••••••••'],
+    [/https?:\/\/[a-z0-9-]+\.trycloudflare\.com/gi, 'https://your-tunnel.trycloudflare.com'],
+    [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, (m) => (/^(127\.0\.0\.1|0\.0\.0\.0|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)/.test(m) ? m : '203.0.113.10')],
+    [/127\.0\.0\.1:478\d\d/g, '127.0.0.1:47821'],
+  ] : [
     [new RegExp(esc(lab + '\\data\\pictures'), 'gi'), '%USERPROFILE%\\Pictures'],
     [new RegExp(esc(lab + '\\data\\roaming'), 'gi'), '%APPDATA%\\MuseStudio'],
     [new RegExp(esc(lab + '\\data\\local'), 'gi'), '%LOCALAPPDATA%\\MuseStudio'],
@@ -67,6 +84,7 @@ const L = {
     editVideoMode: "Edit video (MP4 → video)", extendVideo: "Extend video", videoItem: "Video:",
     editVideoShort: "Edit video", fromTextVideo: "Video from text", extendSheet: "Extend Muse video",
     editPrompt: "Make the afternoon light warmer and add a slow push-in at the end." },
+
   vi: { image: "Ảnh", video: "Video", chat: "Hỏi đáp", fromText: "Từ chữ", fromImage: "Từ ảnh (sửa ảnh)", fromImageShort: "Từ ảnh", addAccount: "Thêm tài khoản", execFor: "Đổi cách chạy của Account A",
     createKey: "Tạo khoá", copiedClose: "Đã chép, đóng", checkList: "Kiểm danh sách", close: "Đóng", batchName: "Bộ ảnh menu quán cà phê", keyName: "Codex", batchPlaceholder: "Ví dụ: Bộ ảnh cà phê tháng 10",
     remote: "Cho máy khác gọi tới", agents: "Kết nối agent", removeRef: "Bỏ ảnh tham chiếu 1", libItem: "Ảnh:", recovered: /^Đã khôi phục \d+ lượt/,
@@ -74,6 +92,65 @@ const L = {
     editVideoMode: "Sửa video (MP4 → video)", extendVideo: "Kéo dài video", videoItem: "Video:",
     editVideoShort: "Sửa video", fromTextVideo: "Video từ chữ", extendSheet: "Kéo dài video Muse",
     editPrompt: "Cho ánh chiều ấm hơn và thêm một cú đẩy máy chậm ở cuối." },
+};
+
+// Build 4.0 — “Nhân viên Muse”: button names and the synthetic team the pictures show, one set per language
+// (an English picture may not carry Vietnamese letters, so the sample data is written twice).
+const STAFF = {
+  en: {
+    createEmployee: "Create employee", assign: "Assign a task", switchAccount: "Switch account", history: "Account change history", manage: "Manage employees", keyName: "Claude Code",
+    team: [
+      { name: "Scriptwriter", description: "Writes 30-second video scripts", avatar: 0, account: "Account A",
+        files: [
+          { path: "IDENTITY.md", text: "# Scriptwriter\n\nI write short scripts for 30-second videos.\n\n- Voice: friendly, plain words\n" },
+          { path: "SOUL.md", text: "# Soul\n\nDirect and warm. Never wordy.\n" },
+          { path: "MEMORY.md", text: "# Memory\n\n- The client likes openings that start with a question.\n" },
+          { path: "memory/2026-12-01.md", text: "Note of 1 December: the client approved version 2.\n" },
+          { path: "workspace/custom-skills/short-script/SKILL.md", text: "---\nname: short-script\ndescription: Write a 30-second script as hook, body and call to action\n---\n# Short script\n\nStep 1: find the hook.\n" },
+        ] },
+      { name: "Editor", description: "Proofreads and tightens articles", avatar: 4, account: "Account C",
+        files: [{ path: "IDENTITY.md", text: "# Editor\n\nI fix spelling and tighten sentences.\n" }] },
+      { name: "Researcher", description: "Finds sources and sums them up", avatar: 2, account: null, files: [] },
+    ],
+    oldFiles: [{ path: "IDENTITY.md", text: "# Old notes\n" }, { path: "memory/old.md", text: "an old note\n" }],
+    tasks: [
+      { title: "Three openings for the coffee video", prompt: "Write three opening lines for a 30-second video about a neighbourhood coffee shop.",
+        reply: "## Three openings\n\n1. **Did you know** the best coffee on this street is roasted next door?\n2. _Picture this_: 7 a.m., the first cup of the day.\n3. `Stop for three seconds` and smell that.\n\nTell me which one to develop into the full script.",
+        file: { name: "three-openings.md", mime: "text/markdown", text: "# Three openings\n1. Did you know…\n" } },
+      { title: "Sum up the quarterly notes in 5 bullets", prompt: "Sum up the attached quarterly notes in five bullets a busy manager can read in one minute.",
+        reply: "- Two of three regions grew.\n- Returns fell after the new packaging.\n- The help desk answers faster.\n- One supplier is late twice in a row.\n- Next step: confirm the autumn plan." },
+    ],
+    running: { title: "Proofread the October newsletter", prompt: "Proofread the October newsletter and list every change you made." },
+    draft: "Write a 60-second voice-over for the morning news video. Keep the tone calm and clear.",
+    newName: "Translator", newDesc: "Translates short posts between English and Vietnamese",
+  },
+  vi: {
+    createEmployee: "Tạo nhân viên", assign: "Giao việc", switchAccount: "Đổi tài khoản", history: "Lịch sử đổi tài khoản", manage: "Quản lý nhân viên", keyName: "Claude Code",
+    team: [
+      { name: "Biên kịch", description: "Viết kịch bản video ngắn 30 giây", avatar: 0, account: "Account A",
+        files: [
+          { path: "IDENTITY.md", text: "# Biên kịch\n\nTôi viết kịch bản ngắn cho video 30 giây.\n\n- Giọng: gần gũi, dễ hiểu\n" },
+          { path: "SOUL.md", text: "# Soul\n\nThẳng thắn, ấm áp, không dài dòng.\n" },
+          { path: "MEMORY.md", text: "# Memory\n\n- Khách thích mở đầu bằng câu hỏi.\n" },
+          { path: "memory/2026-12-01.md", text: "Ghi chú ngày 1/12: khách duyệt bản 2.\n" },
+          { path: "workspace/custom-skills/viet-kich-ban/SKILL.md", text: "---\nname: viet-kich-ban\ndescription: Viết kịch bản 30 giây theo khung móc – thân – kêu gọi\n---\n# Viết kịch bản\n\nBước 1: tìm câu móc.\n" },
+        ] },
+      { name: "Biên tập", description: "Soát lỗi và biên tập bài viết", avatar: 4, account: "Account C",
+        files: [{ path: "IDENTITY.md", text: "# Biên tập\n\nTôi soát lỗi chính tả và gọt câu cho gọn.\n" }] },
+      { name: "Nghiên cứu", description: "Tìm nguồn và tóm tắt tài liệu", avatar: 2, account: null, files: [] },
+    ],
+    oldFiles: [{ path: "IDENTITY.md", text: "# Ghi chú cũ\n" }, { path: "memory/cu.md", text: "ghi chú cũ\n" }],
+    tasks: [
+      { title: "Ba câu mở đầu cho video quán cà phê", prompt: "Viết ba câu mở đầu cho video 30 giây về một quán cà phê trong khu phố.",
+        reply: "## Ba câu mở đầu\n\n1. **Bạn có biết** ly cà phê ngon nhất con phố này được rang ngay nhà bên?\n2. _Thử tưởng tượng_: 7 giờ sáng, ly đầu tiên trong ngày.\n3. `Dừng lại 3 giây` và ngửi thử xem.\n\nAnh chọn câu nào để em viết tiếp thành kịch bản đầy đủ?",
+        file: { name: "ba-cau-mo-dau.md", mime: "text/markdown", text: "# Ba câu mở đầu\n1. Bạn có biết…\n" } },
+      { title: "Tóm tắt ghi chú quý thành 5 gạch đầu dòng", prompt: "Tóm tắt ghi chú quý đính kèm thành năm gạch đầu dòng, người bận đọc trong một phút.",
+        reply: "- Hai trong ba khu vực tăng trưởng.\n- Hàng trả lại giảm sau khi đổi bao bì.\n- Tổng đài trả lời nhanh hơn.\n- Một nhà cung cấp trễ hai lần liên tiếp.\n- Việc tiếp theo: chốt kế hoạch mùa thu." },
+    ],
+    running: { title: "Soát lỗi bản tin tháng 10", prompt: "Soát lỗi bản tin tháng 10 và liệt kê mọi chỗ đã sửa." },
+    draft: "Viết lời dẫn 60 giây cho video bản tin sáng. Giọng điềm tĩnh, rõ ràng.",
+    newName: "Dịch thuật", newDesc: "Dịch bài ngắn giữa tiếng Anh và tiếng Việt",
+  },
 };
 
 exports.run = async function run(cfg) {
@@ -517,6 +594,135 @@ exports.run = async function run(cfg) {
     await sleep(4000);
   };
 
+  // ---------------------------------------------------------------- Build 4.0 — Nhân viên Muse (phase N) and the Linux build (phase L)
+  const until = async (fn, what, ms = 60000) => {
+    const end = Date.now() + ms;
+    for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) throw new Error("timed out: " + what); await sleep(300); }
+  };
+  const idOf = (r) => (r && (r.id || (r.employee && r.employee.id))) || null;
+  const codeOf = (r) => (r && (r.code || (r.task && r.task.code))) || null;
+  const dlg = (js) => page(`(() => { const d = [...document.querySelectorAll('[role=dialog]')].pop(); if (!d) throw new Error('no dialog'); ${js} })()`);
+  // A clean picture: notices of the sample tasks closed, and the pointer parked where nothing lights up under it.
+  const snap = async (id, loc) => {
+    await page(`(() => { let n = 0; for (const b of document.querySelectorAll('[data-toasts] > div > button')) { b.click(); n++; } return n; })()`);
+    await mouse(1438, 2);
+    await sleep(350);
+    await shoot(id, loc);
+  };
+
+  // A synthetic team on the fake Muse gateway: three accounts on documentation-range proxies, three employees
+  // (one working, one idle with finished tasks, one without an account) — nothing here touches Muse.
+  const seedStaff = async (loc) => {
+    const t = STAFF[loc];
+    for (const [k, v] of [["riskAccepted", true], ["onboardingStep", 4]]) await inv("settings.set", { key: k, value: v });
+    let snap = await inv("app.snapshot");
+    const want = ["Account A", "Account B", "Account C"];
+    if (want.some((a) => !snap.accounts.some((x) => x.alias === a))) {
+      await inv("proxy.import", { text: want.map((_, i) => `198.51.100.${41 + i}:8080:labuser${i + 1}:labpass${i + 1}`).join("\n") });
+      await inv("proxy.testAll");
+      await sleep(1500);
+      snap = await inv("app.snapshot");
+      const free = snap.proxies.map((p) => p.id);
+      for (const [i, alias] of want.entries()) {
+        if (snap.accounts.some((x) => x.alias === alias)) continue;
+        const a = await inv("account.add", { alias, avatar: i, proxyId: free[i % free.length] });
+        await inv("account.checkSession", { id: a.id });
+      }
+      await until(async () => { const s = await inv("app.snapshot"); return want.every((a) => s.accounts.some((x) => x.alias === a && x.state === "ready")); }, "accounts ready");
+      snap = await inv("app.snapshot");
+    }
+    const acc = Object.fromEntries(snap.accounts.map((a) => [a.alias, a.id]));
+    const made = [];
+    for (const m of t.team) {
+      if (m.account && m.files.length) await inv("__test.museFs", { accountId: acc[m.account], files: m.files });
+      const r = await inv("employee.create", { name: m.name, description: m.description, avatar: m.avatar, accountId: m.account ? acc[m.account] : null });
+      made.push({ ...m, id: idOf(r) });
+    }
+    await inv("__test.museFs", { accountId: acc["Account B"], files: t.oldFiles });
+    const done = async (code) => until(async () => /"state":"done"/.test(JSON.stringify(await inv("task.detail", { code }))), "task " + code + " done", 90000);
+    const codes = [];
+    for (const [i, k] of t.tasks.entries()) {
+      await inv("__test.gw", { accountId: acc["Account A"], completeMs: 700, replyText: k.reply, ...(k.file ? { replyFiles: [k.file] } : {}) });
+      const code = codeOf(await inv("task.assign", { employee: made[0].id, prompt: k.prompt, title: k.title, clientRequestId: `docs-lab-${loc}-task-${i}` }));
+      await done(code);
+      codes.push(code);
+    }
+    await inv("__test.gw", { accountId: acc["Account C"], completeMs: 600000, replyText: "…" });
+    await inv("task.assign", { employee: made[1].id, prompt: t.running.prompt, title: t.running.title, clientRequestId: `docs-lab-${loc}-running` });
+    await sleep(2500);
+    log("staff seeded", loc, JSON.stringify(made.map((m) => m.id)), JSON.stringify(codes));
+    return { acc, made, codes };
+  };
+
+  const phaseN = async (loc) => {
+    const t = STAFF[loc];
+    await prep(loc);
+    await escape();
+    const { acc, made, codes } = await seedStaff(loc);
+    const me = made[0];
+    await prep(loc);
+
+    await go("/employees", 1500);
+    await snap("employees-team", loc);
+    await button(t.createEmployee);
+    await sleep(700);
+    await dlg(`window.__c.fill(d.querySelector('#emp-name'), ${JSON.stringify(t.newName)}); const x = d.querySelector('#emp-desc'); if (x) window.__c.fill(x, ${JSON.stringify(t.newDesc)}); return 1;`);
+    await sleep(500);
+    await snap("employee-create", loc);
+    await escape();
+
+    await go(`/employees/${me.id}`, 1800);
+    await snap("employee-page", loc);
+    await button(t.assign);
+    await sleep(700);
+    await dlg(`const ta = [...d.querySelectorAll('textarea')].pop(); window.__c.fill(ta, ${JSON.stringify(t.draft)}); return 1;`);
+    await sleep(500);
+    await snap("task-assign", loc);
+    await escape();
+
+    await go(`/employees/${me.id}/tasks/${codes[0]}`, 1800);
+    await snap("task-detail", loc);
+    await escape();
+    await go("/employees/tasks", 1500);
+    await snap("tasks-all", loc);
+
+    await go(`/employees/${me.id}`, 1500);
+    await button(t.switchAccount);
+    await sleep(1500);
+    await snap("employee-swap", loc);
+    await escape();
+    await inv("employee.swap", { id: me.id, toAccountId: acc["Account B"], mode: "merge" });
+    await until(async () => { const s = JSON.stringify(await inv("employee.detail", { id: me.id })); return /"accountAlias":"Account B"/.test(s) && !/"status":"swapping"/.test(s); }, "change of account", 120000);
+    await go("/employees", 600);
+    await go(`/employees/${me.id}`, 1800);
+    await page(HELPERS);
+    await page(`(() => { const h = [...document.querySelectorAll('h2, h3')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(t.history)})); if (!h) throw new Error('no history heading'); window.__c.scrollTo(h); return 1; })()`);
+    await sleep(700);
+    await snap("employee-swap-history", loc);
+
+    await go("/accounts", 1500);
+    await snap("accounts-employee", loc);
+
+    await go("/settings/api", 1200);
+    await button(L[loc].createKey);
+    await sleep(700);
+    await dlg(`window.__c.fill(d.querySelector('#key-name'), ${JSON.stringify(t.keyName)}); const o = [...d.querySelectorAll('[role=radio], [role=checkbox], input[type=radio], input[type=checkbox], label')].find((x) => window.__c.name(x).startsWith(${JSON.stringify(t.manage)})); if (!o) throw new Error('no staff permission in the key dialog'); o.click(); return 1;`);
+    await sleep(500);
+    await snap("settings-api-staff", loc);
+    await escape();
+  };
+
+  // What only the Linux build shows: the notice of a machine without a key store, and the “experimental” About page.
+  const phaseL = async (loc) => {
+    if (process.platform !== "linux") throw new Error("phase L needs the Linux build");
+    await prep(loc);
+    await escape();
+    await go("/settings/security", 1200);
+    await snap("linux-security", loc);
+    await go("/settings/about", 1200);
+    await snap("linux-about", loc);
+  };
+
   log("run start", JSON.stringify(cfg.phases));
   for (const ph of cfg.phases) {
     const [name, loc, flag] = ph.split(":");
@@ -536,6 +742,8 @@ exports.run = async function run(cfg) {
       else if (name === "V") await phaseV();
       else if (name === "E") await phaseE(loc);
       else if (name === "T") await phaseT(loc);
+      else if (name === "N") await phaseN(loc);
+      else if (name === "L") await phaseL(loc);
     } catch (e) {
       log("ERROR in", ph, String(e && e.stack || e).slice(0, 600));
     }

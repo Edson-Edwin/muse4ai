@@ -143,6 +143,28 @@ export class OAuthStore {
   activeClientCount(): number {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM oauth_clients WHERE revoked_at IS NULL").get() as Row).n);
   }
+  /**
+   * The registration that may make room for a new one, or null: the one unused longest among those the user has not
+   * removed that hold no approval (no token that is neither revoked nor expired), have no request waiting for the
+   * user and no code waiting to be exchanged, and were registered before `before`.
+   */
+  staleClient(now: number, before: number): OAuthClientRow | null {
+    const r = this.db
+      .prepare(
+        `SELECT * FROM oauth_clients c WHERE c.revoked_at IS NULL AND c.created_at < ?
+           AND NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.client_id=c.id AND t.revoked_at IS NULL AND t.expires_at > ?)
+           AND NOT EXISTS (SELECT 1 FROM oauth_consents k WHERE k.client_id=c.id AND k.decided_at IS NULL AND k.expires_at > ?)
+           AND NOT EXISTS (SELECT 1 FROM oauth_codes d WHERE d.client_id=c.id AND d.used_at IS NULL AND d.expires_at > ?)
+         ORDER BY COALESCE(c.last_used_at, c.created_at) ASC, c.created_at ASC, c.rowid ASC LIMIT 1`,
+      )
+      .get(before, now, now, now) as Row | undefined;
+    return r ? mapClient(r) : null;
+  }
+  /** Forgets a registration and everything that hangs on it. The row goes last, so a stop halfway leaves it removable. */
+  deleteClient(id: string): void {
+    for (const table of ["oauth_tokens", "oauth_codes", "oauth_consents"]) this.db.prepare(`DELETE FROM ${table} WHERE client_id=?`).run(id);
+    this.db.prepare("DELETE FROM oauth_clients WHERE id=?").run(id);
+  }
   touchClient(id: string, now: number): void {
     this.db.prepare("UPDATE oauth_clients SET last_used_at=? WHERE id=?").run(now, id);
   }

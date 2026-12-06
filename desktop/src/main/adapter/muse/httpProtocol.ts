@@ -34,7 +34,7 @@ export const GW_HISTORY_FALLBACK_MS = 20_000;
 export type GatewaySignal = "anomaly" | "checkpoint" | "needs_login" | "quota";
 
 const ANOMALY = /unusual (activity|traffic|behaviou?r)|suspicious|temporarily (blocked|restricted|locked|limited|suspended)|account (has been |is |was )?(restricted|locked|suspended|disabled|banned)|automated (behaviou?r|requests|activity|queries)|we(?:'|’)ve (restricted|limited|blocked)|hoạt động bất thường|bị hạn chế/i;
-const CHECKPOINT = /checkpoint|verify (your|that it(?:'|’)?s you)|confirm (your|it(?:'|’)s) (identity|you)|security check|xác minh/i;
+const CHECKPOINT = /checkpoint|muse is disconnected|verify (your|that it(?:'|’)?s you)|confirm (your|it(?:'|’)s) (identity|you)|security check|xác minh/i;
 const LOGIN = /log ?in again|sign ?in again|session (has )?expired|not (logged|signed) in|unauthori[sz]ed|authentication required|đăng nhập lại/i;
 const QUOTA = /rate.?limit|too many requests|usage limit|limit (has been )?reached|out of (credits|quota)|quota exceeded|hết hạn mức/i;
 

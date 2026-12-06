@@ -116,6 +116,9 @@ export default {
   // main/coordinator.ts
   "Phiên Vibes đã đổi tài khoản — chờ anh chọn": "The Vibes session switched accounts — waiting for your choice",
   "Tài khoản sở hữu video nguồn đã bị xoá": "The account that owns the source video has been deleted",
+  "Tài khoản của lượt hỏi đáp này đã bị xoá": "The account of this chat turn has been deleted",
+  "Lượt này thuộc một việc của nhân viên — hãy bấm “Chạy lại” ở việc đó": "This turn belongs to an employee's task — use “Re-run” on that task",
+  "Lượt này thuộc một việc của nhân viên nên chỉ chạy trên tài khoản của nhân viên đó": "This turn belongs to an employee's task, so it runs only on that employee's account",
   "{alias} chuyển sang chạy giao diện": "{alias} switched to UI control",
   "kênh trực tiếp lỗi": "direct channel error",
   "Kênh trực tiếp Muse không tương thích": "The Muse direct channel is incompatible",
@@ -385,4 +388,6 @@ export default {
   // main/probe.ts
   "quá thời gian giải mã": "decoding timed out",
   "video lỗi giải mã": "video decoding failed",
+  // main/vault.ts — Build 4.0 AC-LNX-03
+  "Không mở được bí mật đã lưu: kho khoá của máy không sẵn sàng trong phiên này, hoặc dữ liệu thuộc tài khoản máy khác": "Could not open a saved secret: this computer's key store is not available in this session, or the data belongs to another user account",
 } satisfies Catalog;

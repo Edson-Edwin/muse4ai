@@ -10,6 +10,8 @@ export const SCREEN_HELP: readonly { prefix: string; slug: string }[] = [
   { prefix: "/batch", slug: "batches" },
   { prefix: "/library", slug: "library" },
   { prefix: "/accounts", slug: "accounts-and-limits" },
+  { prefix: "/employees/tasks", slug: "tasks-and-codes" },
+  { prefix: "/employees", slug: "employees" },
   { prefix: "/settings/proxy", slug: "proxies-and-modes" },
   { prefix: "/settings/run", slug: "proxies-and-modes" },
   { prefix: "/settings/api", slug: "connect-overview" },

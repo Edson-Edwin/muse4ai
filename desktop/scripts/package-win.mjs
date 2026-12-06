@@ -28,6 +28,19 @@ for (const f of ["dist/main/main.cjs", "dist/main/preload.cjs", "dist/renderer/i
   if (!fs.existsSync(path.join(root, f))) throw new Error(`Missing ${f} — run npm run build first`);
 }
 
+// The `muse4ai` command line (AC-API-06) ships beside the app, outside the asar, as resources/cli: a terminal starts
+// it with the app's own runtime, so nothing else has to be installed. Line ends are part of the contract (cmd.exe
+// needs CRLF, the shell wrapper LF), whatever the checkout did to them.
+const cliStage = path.join(out, "cli-stage", "cli");
+fs.mkdirSync(cliStage, { recursive: true });
+for (const [f, eol] of [["muse4ai.mjs", "\n"], ["muse4ai", "\n"], ["muse4ai.cmd", "\r\n"]]) {
+  const text = fs.readFileSync(path.join(root, "cli", f), "utf8").replace(/\r?\n/g, eol);
+  fs.writeFileSync(path.join(cliStage, f), text, { mode: f === "muse4ai.cmd" ? 0o644 : 0o755 });
+}
+// The command line names the build it came with; a release where the two differ would answer --version wrongly.
+const cliVersion = /^export const VERSION = "([^"]+)";$/m.exec(fs.readFileSync(path.join(cliStage, "muse4ai.mjs"), "utf8"))?.[1];
+if (cliVersion !== version) throw new Error(`cli/muse4ai.mjs says version ${cliVersion}, package.json says ${version}`);
+
 const keep = [/^\/package\.json$/, /^\/dist(\/|$)/, /^\/resources(\/|$)/, /^\/LICENSES(\/|$)/];
 const [appDir] = await packager({
   dir: root,
@@ -43,10 +56,15 @@ const [appDir] = await packager({
   appCopyright: "© 2026 Andrew Babo",
   // Embedded into Muse4AI.exe (resedit, no wine needed) so taskbar, Alt+Tab and every shortcut show our mark.
   icon: path.join(root, "resources", "icon.ico"),
-  extraResource: ["resources/icon.ico", "resources/icon.png", "resources/tray.png", "LICENSES/muse2api.txt", "LICENSES/VibesAI-api.txt"].map((p) => path.join(root, p)),
+  extraResource: ["resources/icon.ico", "resources/icon.png", "resources/tray.png", "LICENSES/muse2api.txt", "LICENSES/VibesAI-api.txt"].map((p) => path.join(root, p)).concat(cliStage),
   ignore: (p) => p !== "" && !keep.some((re) => re.test(p.replaceAll("\\", "/"))) && !/^\/(dist|resources|LICENSES)$/.test(p),
   win32metadata: { CompanyName: "Andrew Babo", FileDescription: "Muse4AI", ProductName: "Muse4AI", InternalName: "Muse4AI" },
 });
+
+for (const f of ["muse4ai.mjs", "muse4ai.cmd", "muse4ai"]) {
+  if (!fs.existsSync(path.join(appDir, "resources", "cli", f))) throw new Error(`The packaged app has no resources/cli/${f}`);
+}
+fs.rmSync(path.join(out, "cli-stage"), { recursive: true, force: true });
 
 // Payload zip of the packaged app folder contents.
 const payload = path.join(stage, "app.zip");

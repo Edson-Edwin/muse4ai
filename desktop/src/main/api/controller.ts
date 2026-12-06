@@ -1,3 +1,4 @@
+import { isApiScope } from "../../shared/api/scope";
 import { randomBytes } from "node:crypto";
 import net from "node:net";
 import os from "node:os";
@@ -24,7 +25,9 @@ import { OAuthService } from "./oauth/service";
 import { OAuthStore } from "./oauth/store";
 import { ApiServer, type ServerPolicy } from "./server";
 import { ApiService, type KeyCtx } from "./service";
+import { StaffApi } from "./staff";
 import { ApiStore, keyView } from "./store";
+import type { Staff } from "../employee/wire";
 import { TunnelManager, type TunnelDeps } from "./tunnel";
 
 // Owns the agent API: settings → HTTP server + tunnel, keys, request log (spec §4.8, F12).
@@ -50,6 +53,8 @@ export interface ApiControllerDeps {
   caddy?: Partial<Omit<CaddyDeps, "onChange" | "onEvent" | "binDir" | "caddyDir" | "log">>;
   /** Domain check overrides (tests: resolver, public IP, probe, intervals). */
   monitor?: Partial<Omit<DomainMonitorDeps, "instanceId" | "apiPort" | "caddyInfo" | "onChange" | "log">>;
+  /** Build 4.0 — employees and their tasks (the same services the app window uses); absent = no staff routes or tools. */
+  staff?: Staff | null;
   /** Overrides the 300 ms delay on bad keys (tests). */
   failDelayMs?: number;
   networkInterfaces?: () => ReturnType<typeof os.networkInterfaces>;
@@ -65,6 +70,8 @@ export class ApiController {
   private readonly selfCheckToken = randomBytes(16).toString("hex");
   readonly store: ApiStore;
   readonly service: ApiService;
+  /** Build 4.0 §2.6 — what REST and MCP call for employees and tasks; null when the app runs without them. */
+  readonly staff: StaffApi | null;
   readonly tunnel: TunnelManager;
   readonly caddy: CaddyManager;
   readonly monitor: DomainMonitor;
@@ -112,14 +119,30 @@ export class ApiController {
       version: d.version,
       signingSecret: () => this.signingSecret(),
       subscribe: d.subscribeJobs,
+      subject: (id) => this.subject(id),
+      taskFile: (assetId, who) => this.staff?.taskFileVisible(assetId, who) ?? false,
     });
+    this.staff = d.staff
+      ? new StaffApi({
+          employees: d.staff.employees,
+          tasks: d.staff.tasks,
+          accounts: () => d.coord.accounts(),
+          asset: (id) => d.repo.getAsset(id),
+          now: () => this.now(),
+          signingSecret: () => this.signingSecret(),
+          assetLink: (base, assetId, subjectId) => this.service.link(base, { id: assetId }, subjectId),
+          subject: (id) => this.subject(id),
+        })
+      : null;
     const mcp = new McpHandler({
       service: this.service,
+      staff: this.staff,
       version: d.version,
       take: (ctx, bucket) => this.take(ctx.id, bucket),
     });
     this.server = new ApiServer({
       service: this.service,
+      staff: this.staff,
       mcp,
       store: this.store,
       limiter: this.limiter,
@@ -129,7 +152,7 @@ export class ApiController {
       instanceId: this.instanceId,
       selfCheckToken: this.selfCheckToken,
       now: () => this.now(),
-      openapi: () => openApiDocument(d.version),
+      openapi: () => openApiDocument(d.version, !!this.staff),
       log: (level, msg, data) => d.log(level, "api", msg, data),
       failDelayMs: d.failDelayMs,
     });
@@ -169,7 +192,14 @@ export class ApiController {
       onChange: () => this.emitSoon(),
       log: (level, msg, data) => d.log(level, "domain", msg, data),
     });
-    const token = d.vault.get(VAULT_TUNNEL_TOKEN);
+    // A token this session cannot open (saved where a key store was present) must not stop the app from starting:
+    // the tunnel then shows "no token" and the vault's status says why.
+    let token: string | null = null;
+    try {
+      token = d.vault.get(VAULT_TUNNEL_TOKEN);
+    } catch {
+      /* counted in the vault's status */
+    }
     if (token) registerSecret(token);
     this.tunnel.setHasToken(!!token);
   }
@@ -184,10 +214,16 @@ export class ApiController {
 
   private signingSecret(): Buffer {
     if (this.signing) return this.signing;
-    let v = this.d.vault.get(VAULT_SIGNING);
-    if (!v) {
+    let v: string | null;
+    try {
+      v = this.d.vault.get(VAULT_SIGNING);
+      if (!v) {
+        v = randomBytes(32).toString("base64");
+        this.d.vault.set(VAULT_SIGNING, v);
+      }
+    } catch {
+      // Saved but not readable in this session: sign with a secret of this session only, the saved one stays.
       v = randomBytes(32).toString("base64");
-      this.d.vault.set(VAULT_SIGNING, v);
     }
     registerSecret(v);
     this.signing = Buffer.from(v, "base64");
@@ -272,7 +308,12 @@ export class ApiController {
         this.listenError = await this.listen(wantHost, s.apiPort);
       }
       if (this.server.listening && (s.apiAccess === "cloudflare_quick" || s.apiAccess === "cloudflare_named")) {
-        const token = s.apiAccess === "cloudflare_named" ? (this.d.vault.get(VAULT_TUNNEL_TOKEN) ?? undefined) : undefined;
+        let token: string | undefined;
+        try {
+          if (s.apiAccess === "cloudflare_named") token = this.d.vault.get(VAULT_TUNNEL_TOKEN) ?? undefined;
+        } catch {
+          /* saved, not readable in this session: the tunnel reports the missing token, the vault's status says why */
+        }
         this.tunnel.start({ mode: s.apiAccess === "cloudflare_quick" ? "quick" : "named", originPort: s.apiPort, hostname: s.apiAccess === "cloudflare_named" ? s.apiNamedHost : undefined, token });
       } else {
         await this.tunnel.stop();
@@ -309,7 +350,7 @@ export class ApiController {
       if (code === "EADDRINUSE" || code === "EACCES") this.suggestedPort = await findFreePort(host, port);
       const hint = this.suggestedPort ? `dùng cổng trống ${this.suggestedPort}` : "đổi cổng khác";
       if (code === "EADDRINUSE") return `Cổng ${port} đang bị chương trình khác dùng — ${hint}`;
-      if (code === "EACCES") return `Windows không cho mở cổng ${port} (cổng bị giữ chỗ) — ${hint}`;
+      if (code === "EACCES") return process.platform === "win32" ? `Windows không cho mở cổng ${port} (cổng bị giữ chỗ) — ${hint}` : `Máy không cho app mở cổng ${port} (cổng dưới 1024 cần quyền quản trị) — ${hint}`;
       return `Không mở được cổng ${port} (${code ?? "lỗi"})`;
     }
   }
@@ -411,7 +452,7 @@ export class ApiController {
     const name = nameRaw.trim().replace(/\s+/g, " ");
     if (!name) throw new CommandError("Đặt tên cho khoá (ví dụ “Agent n8n”)");
     if ([...name].length > API_KEY_NAME_MAX) throw new CommandError(`Tên khoá tối đa ${API_KEY_NAME_MAX} ký tự`);
-    if (scope !== "generate" && scope !== "read") throw new CommandError("Quyền không hợp lệ");
+    if (!isApiScope(scope)) throw new CommandError("Quyền không hợp lệ");
     if (this.store.activeKeys().length >= API_KEY_MAX_ACTIVE) throw new CommandError(`Tối đa ${API_KEY_MAX_ACTIVE} khoá còn hiệu lực — thu hồi bớt khoá cũ`);
     if (this.store.activeNameTaken(name)) throw new CommandError("Đã có khoá cùng tên");
     let k = newApiKey();
@@ -447,6 +488,16 @@ export class ApiController {
   }
 
   // ================================================================ auth & policy
+  /**
+   * What a key or a connected app may do now (null once revoked). A signed download link carries only this id, so
+   * the link is checked against it and dies with the key or app it was made for.
+   */
+  subject(id: string): { scope: ApiScope } | null {
+    const key = this.store.getKey(id);
+    if (key) return key.revokedAt === null ? { scope: key.scope } : null;
+    return this.oauth.subject(id);
+  }
+
   authenticate(token: string, base?: string): KeyCtx | null {
     const id = keyIdOf(token);
     const key = id ? this.store.getKey(id) : null;

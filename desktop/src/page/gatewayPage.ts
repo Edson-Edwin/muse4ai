@@ -1,6 +1,7 @@
 import { GatewayClient, GatewayError, type GatewayEnv } from "../shared/gateway/client";
 import { normaliseAck, normaliseEvent, normaliseHistory, normaliseSessionList } from "../shared/gateway/events";
 import { FS_REQUEST_TIMEOUT_MS, fsBodyAllowed, normaliseFsReply } from "../shared/gateway/upload";
+import { profileRawPath, runProfileFs, type PfsReply } from "../shared/gateway/profileFs";
 
 // Channel page bundle (Build 2.0 R94–R96). Injected by the main process into the account's hidden light page
 // (https://muse.ai/robots.txt, the account's own partition and proxy). Exposes a pull API on `window.__msg` whose
@@ -40,6 +41,23 @@ if (!w.__msg) {
   let fileSeq = 0;
   let cursor = 0;
 
+  /** Starts a streamed `/fs/raw` download and waits for its head. */
+  const startFile = async (path: string, maxBytes: number, ms: number) => {
+    const id = await c.startFile(path, maxBytes);
+    const h = await c.fileHead(id, ms);
+    if (h.status !== 200) {
+      c.forget(id);
+      return { fid: null, status: h.status, contentType: h.contentType, length: h.length, reset: h.reset };
+    }
+    const fid = `f${++fileSeq}`;
+    files.set(fid, { id, at: Date.now() });
+    for (const [k, v] of files) if (Date.now() - v.at > 10 * 60_000) {
+      c.forget(v.id); // abandoned transfers
+      files.delete(k);
+    }
+    return { fid, status: h.status, contentType: h.contentType, length: h.length, reset: null };
+  };
+
   w.__msg = {
     version: 1,
     state: () => ({ installed: true, open: c.isOpen(), openedAt: c.openedAt, closedCode: c.closed?.code ?? null, errors: c.errors.length }),
@@ -75,6 +93,15 @@ if (!w.__msg) {
       const r = await c.json("GET", `/api/session/list?limit=${Math.max(1, Math.min(200, limit | 0))}`, null, 30_000);
       return { status: r.status, sessions: r.status === 200 ? normaliseSessionList(r.data) : null, reset: r.reset };
     },
+    /** Build 4.0 — asks Muse to stop the turn running in a conversation (what the web app's stop button sends). */
+    cancel: async (sessionId: string) => {
+      try {
+        const r = await c.json("POST", "/chat/cancel", { session_id: sessionId }, 15_000);
+        return { status: r.status, ok: r.status !== null && r.status >= 200 && r.status < 300 };
+      } catch {
+        return { status: null, ok: false };
+      }
+    },
     probe: async () => {
       try {
         if (!c.isOpen()) await c.connect();
@@ -95,20 +122,23 @@ if (!w.__msg) {
         return { status: null, ok: false, size: null, kind: null, error: failure(err).message.slice(0, 200) };
       }
     },
-    fileStart: async (path: string, maxBytes: number, ms: number) => {
-      const id = await c.startFile(path, maxBytes);
-      const h = await c.fileHead(id, ms);
-      if (h.status !== 200) {
-        c.forget(id);
-        return { fid: null, status: h.status, contentType: h.contentType, length: h.length, reset: h.reset };
+    fileStart: (path: string, maxBytes: number, ms: number) => startFile(path, maxBytes, ms),
+    /**
+     * Build 4.0 — one profile file operation (list/stat/write/delete/mkdir/unkeep). The path scope is checked
+     * here again, right before the request to Muse (AC-PRF-05); the reply carries no file contents.
+     */
+    pfs: async (op: string, args: unknown): Promise<PfsReply> => {
+      try {
+        return await runProfileFs((method, path, body, ms) => c.json(method, path, body, ms), op, args);
+      } catch (err) {
+        return { ok: false, status: null, code: "lost", message: failure(err).message.slice(0, 200) };
       }
-      const fid = `f${++fileSeq}`;
-      files.set(fid, { id, at: Date.now() });
-      for (const [k, v] of files) if (Date.now() - v.at > 10 * 60_000) {
-        c.forget(v.id); // abandoned transfers
-        files.delete(k);
-      }
-      return { fid, status: h.status, contentType: h.contentType, length: h.length, reset: null };
+    },
+    /** Build 4.0 — starts an exact-byte read of one profile file (`/fs/raw`); pieces come through fileNext. */
+    pfsReadStart: async (path: string, maxBytes: number, ms: number) => {
+      const raw = profileRawPath(path);
+      if (!raw) return { fid: null, status: null, contentType: null, length: null, reset: { code: -5, reason: "refused by page" } };
+      return startFile(raw, maxBytes, ms);
     },
     fileNext: async (fid: string, ms: number) => {
       const f = files.get(fid);

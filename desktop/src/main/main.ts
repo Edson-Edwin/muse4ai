@@ -20,11 +20,18 @@ import { ApiController } from "./api/controller";
 import { sweepOrphanProfiles } from "./profiles";
 import { FakeAdapter, type FakeConfig, type FakeStep } from "./adapter/fake";
 import { defaultFakeReply, FakeHttpChannel, type FakeGwConfig, type FakeGwStep, type FakeReply } from "./adapter/fakeGateway";
+import type { FakeFsFault } from "./adapter/fakeMuseFs";
 import { ElectronHttpChannel, type HttpChannel } from "./adapter/muse/httpChannel";
 import type { MuseAdapter, VibesAdapter } from "./adapter/types";
 import { FakeVibesAdapter, type FakeVibesConfig, type FakeVibesStep } from "./adapter/vibes/fake";
 import { Coordinator, type Notice } from "./coordinator";
 import { CorruptStoreError, dailyBackup, latestGoodBackup, MigrationError, openDatabase, readSchemaVersion, restoreFromBackup, SCHEMA_VERSION, type SqliteModule } from "./db";
+import { BlobStore } from "./employee/blobs";
+import { MuseFiles } from "./employee/museFiles";
+import { EmployeeService } from "./employee/service";
+import { EmployeeStore } from "./employee/store";
+import { TaskService } from "./employee/tasks";
+import { staffHooks, taskHost, type Staff } from "./employee/wire";
 import { IpcDispatcher, type ShellOps } from "./ipcHandlers";
 import { Logger } from "./logger";
 import { MediaStore } from "./media";
@@ -35,6 +42,7 @@ import { handleProtocols, registerSchemes } from "./protocols";
 import { defaultSettings, Repo } from "./repo";
 import { Services } from "./services";
 import { Vault } from "./vault";
+import { autostartEntry, LINUX_DESKTOP_FILE, linuxLaunchTarget, secretBackend, secretsEncrypted } from "../shared/platform";
 import { toastId } from "./toastId";
 import { buildToastXml, launchArgument, resolveNoticeRoute, routeFromActivation, routeFromArgv, runFromActivation, TOAST_ACTIVATOR_CLSID } from "./toast";
 import { parseReducedMotion, parseTransparency } from "./winDisplay";
@@ -56,6 +64,8 @@ if (TEST_CDP) {
 }
 /** Id of this run of the app, carried by its toasts (a toast from an older run never opens a login window). */
 const RUN_ID = randomUUID().replace(/-/g, "").slice(0, 12);
+/** How often the employee service looks for a backup that is due or an account that needs replacing. */
+const EMPLOYEE_TICK_MS = 5000;
 /** Upper bound before the post-first-frame work runs anyway (a window started hidden never draws a frame). */
 const AFTER_FIRST_FRAME_MS = 5000;
 const DEV_URL = process.env.MUSE4AI_DEV_URL || "";
@@ -128,6 +138,8 @@ function main(): void {
   }
   app.setAppUserModelId(AUMID);
   if (process.platform === "win32") app.setToastActivatorCLSID(TOAST_ACTIVATOR_CLSID);
+  // Linux: the window belongs to the app-menu entry the install script writes (its icon in the dock, one group).
+  if (process.platform === "linux") app.setDesktopName(LINUX_DESKTOP_FILE);
   Menu.setApplicationMenu(null);
   app.on("window-all-closed", () => {
     /* keep running in tray; quit is explicit */
@@ -148,6 +160,19 @@ async function boot(): Promise<void> {
   const local = TEST && process.env.MUSE4AI_DATA ? path.join(process.env.MUSE4AI_DATA, "local") : path.dirname(app.getPath("sessionData"));
   const pictures = TEST && process.env.MUSE4AI_DATA ? path.join(process.env.MUSE4AI_DATA, "pictures") : app.getPath("pictures");
   const paths: AppPaths = makePaths(roaming, local, pictures);
+  // Linux and macOS: the data folder is for this user alone (a new folder would otherwise be readable by every
+  // account of the machine: the store, logs, and the vault where no key store encrypts it). Windows profile folders
+  // are private already.
+  if (process.platform !== "win32") {
+    for (const d of [paths.roaming, paths.local]) {
+      try {
+        fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+        fs.chmodSync(d, 0o700);
+      } catch {
+        /* reported when the store cannot be opened */
+      }
+    }
+  }
   // R120: the UI language is a setting in the store, mirrored in a tiny file so dialogs shown before the store opens
   // (corrupt store, failed migration) already use it.
   const localeFile = path.join(roaming, "ui-locale");
@@ -271,11 +296,24 @@ async function boot(): Promise<void> {
     return;
   }
   mark("store");
-  const vault = new Vault(paths.vault, {
-    available: () => safeStorage.isEncryptionAvailable(),
-    encrypt: (s) => safeStorage.encryptString(s),
-    decrypt: (b) => safeStorage.decryptString(b),
-  });
+  // Linux: which key store Chromium picked for this session (GNOME Keyring, KWallet) — or "basic_text" when there is
+  // none, which encrypts nothing worth the name (shared/platform.ts), so the vault then says "not encrypted".
+  const linuxBackend = process.platform === "linux" ? safeStorage.getSelectedStorageBackend() : null;
+  const vault = new Vault(
+    paths.vault,
+    {
+      available: () => secretsEncrypted(process.platform, safeStorage.isEncryptionAvailable(), linuxBackend),
+      encrypt: (s) => safeStorage.encryptString(s),
+      decrypt: (b) => safeStorage.decryptString(b),
+    },
+    secretBackend(process.platform, linuxBackend),
+  );
+  let reprotected = 0;
+  try {
+    reprotected = vault.protectPlain();
+  } catch (e) {
+    logger.log("warn", "vault", "saved secrets not encrypted", { error: String((e as Error).message ?? e) });
+  }
   for (const v of vault.values()) {
     try {
       const j = JSON.parse(v) as { u?: string; p?: string };
@@ -286,6 +324,11 @@ async function boot(): Promise<void> {
     }
   }
   mark("vault");
+  {
+    const st = vault.status();
+    if (st.level === "plain" || st.unreadable) logger.log("warn", "vault", "secret store", { ...st });
+    if (reprotected) logger.log("info", "vault", "saved secrets encrypted", { count: reprotected, backend: st.backend });
+  }
 
   // ---------- event stream to the renderer (coalesced, ≤ 1 batch / 100 ms)
   const pending = new Map<string, { type: string; payload: unknown }>();
@@ -316,6 +359,8 @@ async function boot(): Promise<void> {
   // ---------- media
   const probe = new ProbeWindow("app://bundle/probe.html");
   let coordRef: Coordinator | null = null;
+  /** Build 4.0 — the employee and task services, made after the coordinator that asks about them. */
+  let staff: Staff | null = null;
   const media = new MediaStore({ libraryDir: () => coordRef?.settings().libraryDir ?? paths.defaultLibrary, thumbsDir: paths.thumbs, refsDir: paths.refs, probe: probe.probe });
 
   // ---------- accounts / adapters
@@ -444,6 +489,7 @@ async function boot(): Promise<void> {
   const settingsDefaults = defaultSettings(paths.defaultLibrary);
   const coord = new Coordinator({
     repo,
+    secretStore: () => vault.status(),
     media,
     adapterFor,
     workAdapterFor: (id, jobId) => TEST ? adapterFor(id) : accounts.workAdapter(id, jobId),
@@ -489,8 +535,29 @@ async function boot(): Promise<void> {
     // R98/R99 — distinct per-job pages; configured account/app caps and physical RAM gate still apply.
     uiPagesPerAccount: UI_MAX_RANGE.max,
     freeMemBytes: () => os.freemem(),
+    // Build 4.0 — employees and their tasks: which accounts they keep out of automatic work, and what they are told.
+    ...staffHooks(() => staff),
   });
   coordRef = coord;
+
+  // ---------- Build 4.0 — employees: a profile kept on this machine, backed up from and loaded onto a Muse account.
+  // File calls go over the account's direct channel, opened the way a job opens it (reconnect ladder included).
+  const employeeStore = new EmployeeStore(repo);
+  const employees = new EmployeeService(employeeStore, new BlobStore(paths.employees), {
+    now: () => Date.now(),
+    accounts: () => coord.accounts(),
+    account: (id) => coord.account(id),
+    files: (id, o) => new MuseFiles(channelFor(id), { connect: async (signal) => void (await coord.exec.ensureConnected(id, signal)), wake: o?.wake }),
+    channelOpen: (id) => channels.get(id)?.isOpen() ?? false,
+    useChannel: (id) => coord.exec.hold(id),
+    hold: (id) => coord.holdForEmployee(id),
+    emit,
+    notify: (n) => notify(n),
+    log: (l, s, m, d) => logger.log(l, s, m, d),
+  });
+  // The work given to employees: each turn is a “Hỏi đáp” job that only the employee's own account may run.
+  const tasks = new TaskService(employeeStore, employees, taskHost(coord, repo, { now: () => Date.now(), emit, notify: (n) => notify(n), log: (l, s, m, d) => logger.log(l, s, m, d) }));
+  staff = { employees, tasks };
   // Test mode only: capabilities "verified" from the first tick, so a restart E2E does not race `__test.setVerified` (B37).
   if (TEST && process.env.MUSE4AI_TEST_VERIFIED) {
     coord.testSetVerified(Object.fromEntries(process.env.MUSE4AI_TEST_VERIFIED.split(",").map((k) => [k.trim(), true])) as Partial<Record<CapabilityKey, boolean>>);
@@ -504,7 +571,7 @@ async function boot(): Promise<void> {
     os: { trashItem: (p) => shell.trashItem(p), showItemInFolder: (p) => shell.showItemInFolder(p), openPath: (p) => shell.openPath(p), copyFileToClipboard: copyFile },
     emit,
     logFiles: () => logger.files(),
-    appInfo: () => ({ version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, os: `${process.platform} ${process.getSystemVersion()}`, arch: process.arch, secureVault: vault.secure }),
+    appInfo: () => ({ version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, os: `${process.platform} ${process.getSystemVersion()}`, arch: process.arch, secureVault: vault.secure, secretStore: vault.status() }),
     apiInfo: () => api.diagnostics(),
   });
 
@@ -513,6 +580,7 @@ async function boot(): Promise<void> {
     repo,
     coord,
     services,
+    staff,
     vault,
     emit,
     notify: (n) => notify(n),
@@ -576,6 +644,8 @@ async function boot(): Promise<void> {
       updateTray();
     }
   }
+  // Linux: the autostart entry names this copy's folder, so it follows the app when an update is extracted elsewhere.
+  if (process.platform === "linux" && coord.settings().launchAtLogin) setLinuxAutostart(true, logger);
   const startHidden = process.argv.includes("--hidden");
   // Show without taking focus (e.g. on a shared machine where other tools are working).
   const startInactive = process.argv.includes("--show-inactive");
@@ -713,7 +783,8 @@ async function boot(): Promise<void> {
   function notify(raw: Notice): void {
     // Notices are written in Vietnamese by the coordinator and shown in the UI language (R120).
     const n: Notice = { ...raw, title: t(raw.title), body: t(raw.body) };
-    emit("notice", n);
+    // The window also gets the wording as written: a notice still on screen follows a change of language.
+    emit("notice", { ...n, vi: { title: raw.title, body: raw.body } });
     logger.log("info", "notice", n.kind, { title: n.title });
     if (!coord.settings().notifications) return;
     const focused = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused();
@@ -756,6 +827,8 @@ async function boot(): Promise<void> {
     quitting = true;
     logger.log("info", "app", "quit", { inFlight: coord.inFlightCount() });
     updater.stop();
+    tasks.stop();
+    employees.stop();
     api.killNow();
     void api.shutdown();
     void coord.stop();
@@ -803,7 +876,11 @@ async function boot(): Promise<void> {
             ? [{ name: "Ảnh", extensions: ["png", "jpg", "jpeg", "webp"] }]
             : kind === "chat"
               ? [{ name: "Tệp đính kèm", extensions: ["csv", "txt", "md", "json", "pdf", "png", "jpg", "jpeg", "webp", "mp4"] }]
-              : [{ name: "Danh sách proxy", extensions: ["txt", "csv"] }];
+              : kind === "employee"
+                ? [{ name: "Gói nhân viên", extensions: ["zip"] }]
+                : [{ name: "Danh sách proxy", extensions: ["txt", "csv"] }];
+      // Test mode: E2E scripts cannot drive the native dialog, so they name the employee package up front.
+      if (TEST && kind === "employee" && process.env.MUSE4AI_TEST_OPEN_FILE) return process.env.MUSE4AI_TEST_OPEN_FILE;
       const r = await dialog.showOpenDialog(mainWindow!, { properties: ["openFile"], filters });
       return r.canceled ? null : r.filePaths[0] ?? null;
     },
@@ -826,7 +903,8 @@ async function boot(): Promise<void> {
     showItemInFolder: (p) => shell.showItemInFolder(p),
     copyFile,
     setLoginItem: (on) => {
-      if (!TEST) app.setLoginItemSettings({ openAtLogin: on, args: ["--hidden"], name: "MuseStudio" });
+      if (process.platform === "linux") setLinuxAutostart(on, logger);
+      else if (!TEST) app.setLoginItemSettings({ openAtLogin: on, args: ["--hidden"], name: "MuseStudio" });
     },
     dataDir: () => paths.roaming,
     previewStart: (id) => (TEST ? emit("preview", { accountId: id, dataUrl: "" }) : accounts.startPreview(id)),
@@ -870,6 +948,15 @@ async function boot(): Promise<void> {
           return { text: text ?? base.text, files: files ?? base.files };
         };
       }
+    },
+    testMuseFs: (accountId, files, drop, read, faults) => {
+      const home = FakeHttpChannel.fsOf(accountId);
+      for (const f of files ?? []) home.seed(f.path, f.text);
+      for (const p of drop ?? []) home.drop(p);
+      if (faults) home.faults.push(...(faults as unknown as FakeFsFault[]));
+      const texts: Record<string, string | null> = {};
+      for (const p of read ?? []) texts[p] = home.text(p) ?? null;
+      return { paths: home.paths(), texts };
     },
     testQuota: (accountId, text, delayMs) => {
       adapterFor(accountId);
@@ -927,6 +1014,7 @@ async function boot(): Promise<void> {
     startupPhases: () => marks,
     onFirstFrame: () => setImmediate(() => afterFirstFrame("first frame")),
     updater,
+    staff,
   });
 
   // Windows without a working COM activator relaunches the exe with the toast's launch argument; the
@@ -958,6 +1046,8 @@ async function boot(): Promise<void> {
   if (startLocale.persist) coord.setSetting("language", startLocale.locale);
   applyLocale(startLocale.locale);
   await coord.init({ deferSessionChecks: true });
+  employees.recover();
+  tasks.recover();
   mark("queue");
   setTimeout(() => afterFirstFrame("timer"), AFTER_FIRST_FRAME_MS);
   try {
@@ -981,9 +1071,40 @@ async function boot(): Promise<void> {
   setInterval(() => emit("heartbeat", { t: Date.now() }), HEARTBEAT_MS);
   setInterval(() => void updateDisplay(), 15_000);
   setInterval(() => logger.prune(), 6 * 3600_000);
+  // Build 4.0 — due backups (after a turn, every 10 minutes on an open channel) and automatic changes of account.
+  // The task queues are looked at on every change; this pass only catches what no change reported.
+  setInterval(() => {
+    employees.tick();
+    tasks.tick();
+  }, EMPLOYEE_TICK_MS);
 }
 
 // ------------------------------------------------------------------ helpers
+/**
+ * Linux has no login-item API: the desktop starts what `~/.config/autostart/*.desktop` names (XDG autostart). The
+ * entry points at the `muse4ai` launcher of this copy; test mode writes under its scratch folder (appData is moved).
+ */
+function setLinuxAutostart(on: boolean, logger: Logger): void {
+  const file = path.join(app.getPath("appData"), "autostart", LINUX_DESKTOP_FILE);
+  try {
+    if (!on) {
+      fs.rmSync(file, { force: true });
+      return;
+    }
+    const text = autostartEntry({
+      name: BRAND.name,
+      comment: BRAND.tagline,
+      exec: [linuxLaunchTarget(process.execPath, fs.existsSync), "--hidden"],
+      icon: resourcePath("icon.png"),
+    });
+    if (text === null) throw new Error("the program path cannot be written in a desktop entry");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text, { mode: 0o644 });
+  } catch (e) {
+    logger.log("warn", "app", "autostart entry", { on, error: String((e as Error).message ?? e) });
+  }
+}
+
 function resourcePath(name: string): string {
   const candidates = [path.join(process.resourcesPath ?? "", name), path.join(__dirname, "..", "..", "resources", name), path.join(__dirname, "..", "resources", name)];
   return candidates.find((p) => fs.existsSync(p)) ?? candidates[1];

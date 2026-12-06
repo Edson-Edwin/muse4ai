@@ -91,18 +91,21 @@ export function Dialog({ open, onClose, title, children, footer, width = 480, la
   );
 }
 
-export function Confirm({ open, title, body, confirmLabel, cancelLabel = t("Không"), danger, onConfirm, onCancel, busy, children }: { open: boolean; title: string; body?: ReactNode; confirmLabel: string; cancelLabel?: string; danger?: boolean; onConfirm: () => void; onCancel: () => void; busy?: boolean; children?: ReactNode }) {
+export function Confirm({ open, title, body, confirmLabel, cancelLabel = t("Không"), danger, safeFocus, onConfirm, onCancel, busy, children }: { open: boolean; title: string; body?: ReactNode; confirmLabel: string; cancelLabel?: string; danger?: boolean; /** Focus starts on the way out, not on the button that destroys (Build 4.0 screens: restore, detach, cancel a task). */ safeFocus?: boolean; onConfirm: () => void; onCancel: () => void; busy?: boolean; children?: ReactNode }) {
   return (
     <Dialog
       open={open}
-      onClose={onCancel}
+      // Once confirmed, what was asked for is under way: the question stays until it has ended, so it cannot be
+      // waved away as if nothing were happening, nor confirmed a second time.
+      onClose={busy ? () => undefined : onCancel}
+      dismissable={!busy}
       title={title}
       footer={
         <>
-          <Button variant="ghost" onClick={onCancel}>
+          <Button variant="ghost" onClick={onCancel} disabled={busy} data-autofocus={safeFocus ? true : undefined}>
             {cancelLabel}
           </Button>
-          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} loading={busy} data-autofocus>
+          <Button variant={danger ? "danger" : "primary"} onClick={onConfirm} loading={busy} data-autofocus={safeFocus ? undefined : true}>
             {confirmLabel}
           </Button>
         </>

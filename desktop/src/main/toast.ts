@@ -6,7 +6,7 @@
 // Fixed (not per-run) so the CLSID baked into the Start Menu shortcut stays valid across restarts and updates.
 export const TOAST_ACTIVATOR_CLSID = "{8C1F2D64-3B7A-4E59-9A0D-6E2B5C71F4A3}";
 
-const ROUTE_ROOTS = new Set(["studio", "queue", "batch", "library", "accounts", "settings", "onboarding"]);
+const ROUTE_ROOTS = new Set(["studio", "queue", "batch", "library", "accounts", "settings", "onboarding", "employees"]);
 const SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;
 const LAUNCH_PREFIX = "muse-route=";
 /** The only query a notification may carry: which site's window to open (Vibes checkpoint → `?site=vibes`). */
@@ -17,7 +17,9 @@ export function isSafeRoute(route: unknown): route is string {
   const q = route.indexOf("?");
   if (q >= 0 && !QUERY.test(route.slice(q + 1))) return false;
   const parts = (q >= 0 ? route.slice(1, q) : route.slice(1)).split("/");
-  if (parts.length > 3 || !ROUTE_ROOTS.has(parts[0])) return false;
+  if (!ROUTE_ROOTS.has(parts[0])) return false;
+  // Build 4.0: a finished task opens inside its employee's page (/employees/:id/tasks/:code) — the only four-part route.
+  if (parts.length > (parts[0] === "employees" && parts[2] === "tasks" ? 4 : 3)) return false;
   return parts.slice(1).every((p) => SEGMENT.test(p));
 }
 

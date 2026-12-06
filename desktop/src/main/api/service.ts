@@ -17,6 +17,7 @@ import {
 import { apiStatus, chainSettled, isSettled, statesFor, toApiChain, toApiJob, toApiOutput, type ApiChain, type ApiJob, type ApiJobStatus, type ApiOutput } from "../../shared/api/jobView";
 import { MUSE_EXTEND_MAX_STEPS, museExtendEligibility } from "../../shared/museExtend";
 import { ApiError } from "../../shared/api/problem";
+import { scopeAllows, scopeRefusal } from "../../shared/api/scope";
 import { chatCreateSchema, createJobSchema, extendSchema, normaliseChat, normaliseCreate, normaliseExtend, parseOrThrow, type NormalisedExtend } from "../../shared/api/schemas";
 import { CHAT_ATTACH_MAX, CHAT_PROMPT_MAX, claimsDocument, extOf } from "../../shared/chat";
 import type { AccountExecution } from "../../shared/execution";
@@ -101,9 +102,16 @@ export interface ApiServiceDeps {
   signingSecret: () => Buffer;
   /** Job change events from the coordinator; returns an unsubscribe function. */
   subscribe: (fn: (job: JobRow) => void) => () => void;
+  /**
+   * The permission a key or a connected app (OAuth) holds now, or null once it is revoked. Signed links are checked
+   * against it, so a link dies with the key or app it was made for. Absent = API keys only (tests).
+   */
+  subject?: (id: string) => { scope: ApiScope } | null;
+  /** Build 4.0 AC-TSK-03/11 — is this asset a file Muse returned in a turn of a task the caller may see? */
+  taskFile?: (assetId: string, who: { id: string; scope: ApiScope }) => boolean;
 }
 
-const ACCOUNT_GROUP: Record<AccountState, "ready" | "busy" | "waiting" | "needs_user" | "paused"> = {
+export const ACCOUNT_GROUP: Record<AccountState, "ready" | "busy" | "waiting" | "needs_user" | "paused"> = {
   ready: "ready",
   busy: "busy",
   cooling_down: "waiting",
@@ -148,8 +156,9 @@ export class ApiService {
 
   constructor(private d: ApiServiceDeps) {}
 
+  /** AC-API-02: read ⊂ generate ⊂ staff. */
   requireScope(ctx: KeyCtx, scope: ApiScope): void {
-    if (scope === "generate" && ctx.scope !== "generate") throw new ApiError(403, "insufficient_scope", "Khoá này chỉ có quyền xem — tạo khoá “Tạo và huỷ” để gửi lượt");
+    if (!scopeAllows(ctx.scope, scope)) throw new ApiError(403, "insufficient_scope", scopeRefusal(scope));
   }
 
   // ---------------------------------------------------------------- status
@@ -660,9 +669,21 @@ export class ApiService {
   }
 
   // ---------------------------------------------------------------- downloads (R26, R32)
-  /** Bearer access: the asset must belong to a job of this key. */
+  /** The permission behind a signed link's `kid`: an API key that is not revoked, else a connected app that is still live. */
+  private subject(id: string): { scope: ApiScope } | null {
+    if (this.d.subject) return this.d.subject(id);
+    const key = this.d.store.getKey(id);
+    return key && key.revokedAt === null ? { scope: key.scope } : null;
+  }
+
+  /** The caller's own output, or a file of a task it may see (a turn's job belongs to no key — AC-TSK-11). */
+  private mayRead(assetId: string, who: { id: string; scope: ApiScope }): boolean {
+    return this.d.store.assetOwner(assetId) === who.id || (this.d.taskFile?.(assetId, who) ?? false);
+  }
+
+  /** Bearer access: the asset must belong to a job of this key, or to a task this key may see. */
   assetForKey(ctx: KeyCtx, assetId: string): Asset {
-    if (this.d.store.assetOwner(assetId) !== ctx.id) throw new ApiError(404, "not_found", "Không có tệp này trong các lượt của khoá");
+    if (!this.mayRead(assetId, ctx)) throw new ApiError(404, "not_found", "Không có tệp này trong các lượt của khoá");
     return this.available(assetId);
   }
 
@@ -670,10 +691,10 @@ export class ApiService {
   assetForSignature(assetId: string, q: { exp: string | null; kid: string | null; sig: string | null }): { asset: Asset; keyId: string } {
     const bad = () => new ApiError(403, "download_expired", "Link tải sai hoặc đã hết hạn — gọi lại GET /v1/jobs/{id} để lấy link mới");
     if (!q.exp || !q.kid || !q.sig || !/^\d{1,12}$/.test(q.exp)) throw bad();
-    const key = this.d.store.getKey(q.kid);
-    if (!key || key.revokedAt !== null) throw bad();
+    const who = this.subject(q.kid);
+    if (!who) throw bad();
     const ok = verifyDownloadSignature(this.d.signingSecret(), assetId, q.kid, Number(q.exp), q.sig, Math.floor(this.d.now() / 1000), API_SIGNED_URL_TTL_S);
-    if (!ok || this.d.store.assetOwner(assetId) !== q.kid) throw bad();
+    if (!ok || !this.mayRead(assetId, { id: q.kid, scope: who.scope })) throw bad();
     return { asset: this.available(assetId), keyId: q.kid };
   }
 
@@ -684,7 +705,7 @@ export class ApiService {
     return a;
   }
 
-  link(base: string, asset: Asset, keyId: string): { url: string; expiresAt: number } {
+  link(base: string, asset: Pick<Asset, "id">, keyId: string): { url: string; expiresAt: number } {
     const exp = Math.floor(this.d.now() / 1000) + API_SIGNED_URL_TTL_S;
     const sig = downloadSignature(this.d.signingSecret(), asset.id, keyId, exp);
     return { url: `${base}/v1/assets/${encodeURIComponent(asset.id)}/content?exp=${exp}&kid=${encodeURIComponent(keyId)}&sig=${sig}`, expiresAt: exp };

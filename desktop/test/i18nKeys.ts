@@ -128,3 +128,28 @@ export function findTexts(files = sourceFiles()): Found[] {
   }
   return found;
 }
+
+/**
+ * Every text handed straight to t(), tc() or tl() as a string, whatever its letters: a Vietnamese text without
+ * accents (“Trong app”, “Xem theo”) is not seen by findTexts, and would be shown as it is in English.
+ */
+export function findCallKeys(files = sourceFiles()): { key: string; context: string | null; file: string; line: number }[] {
+  const out: { key: string; context: string | null; file: string; line: number }[] = [];
+  for (const f of files) {
+    const src = fs.readFileSync(f, "utf8");
+    const ast = parseAst(src, { lang: f.endsWith(".tsx") ? "tsx" : "ts" }, f) as unknown as Node;
+    const rel = path.relative(SRC, f).replace(/\\/g, "/");
+    const str = (n: Node | undefined): string | null => (n && (n.type === "Literal" || n.type === "StringLiteral") && typeof (n as Record<string, unknown>).value === "string" ? ((n as Record<string, unknown>).value as string) : null);
+    (function visit(n: Node) {
+      const x = n as Record<string, any>;
+      if (n.type === "CallExpression" && x.callee?.type === "Identifier" && ["t", "tc", "tl"].includes(x.callee.name)) {
+        const args = x.arguments as Node[];
+        const fn = x.callee.name as string;
+        const key = str(fn === "t" ? args[0] : args[1]);
+        if (key !== null) out.push({ key, context: fn === "tc" ? str(args[0]) : null, file: rel, line: src.slice(0, n.start).split("\n").length });
+      }
+      for (const c of kids(n)) visit(c);
+    })(ast);
+  }
+  return out;
+}

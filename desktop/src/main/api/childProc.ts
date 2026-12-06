@@ -31,15 +31,24 @@ export function freePort(): Promise<number> {
   });
 }
 
-/** True when nothing on this machine listens on `port` (all IPv4 and IPv6 addresses). */
-export async function portFree(port: number): Promise<boolean> {
+/**
+ * True when nothing on this machine listens on `port` (all IPv4 and IPv6 addresses), false when something does.
+ * "denied" when the system does not let this process try at all — Linux keeps ports below 1024 for programs with
+ * the right to bind them, so the app cannot tell; the program that will really listen has to try.
+ */
+export async function portFree(port: number): Promise<boolean | "denied"> {
   for (const host of ["0.0.0.0", "::"]) {
-    const r = await new Promise<"free" | "busy" | "skip">((resolve) => {
+    const r = await new Promise<"free" | "busy" | "skip" | "denied">((resolve) => {
       const s = net.createServer();
-      s.once("error", (e: NodeJS.ErrnoException) => resolve(e.code === "EAFNOSUPPORT" || e.code === "EADDRNOTAVAIL" ? "skip" : "busy"));
+      s.once("error", (e: NodeJS.ErrnoException) => {
+        if (e.code === "EAFNOSUPPORT" || e.code === "EADDRNOTAVAIL") resolve("skip");
+        // Windows answers EACCES for a reserved port range: nothing can listen there, which is "busy" for the caller.
+        else resolve(e.code === "EACCES" && process.platform !== "win32" ? "denied" : "busy");
+      });
       s.listen({ host, port, exclusive: true, ipv6Only: host === "::" }, () => s.close(() => resolve("free")));
     });
     if (r === "busy") return false;
+    if (r === "denied") return "denied";
   }
   return true;
 }

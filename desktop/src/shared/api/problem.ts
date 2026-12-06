@@ -29,6 +29,12 @@ export type ApiErrorCode =
   | "origin_forbidden"
   | "forbidden_network"
   | "misdirected_request"
+  | "conflict"
+  | "employee_busy"
+  | "account_unavailable"
+  | "no_account"
+  | "confirmation_required"
+  | "limit_exceeded"
   | "internal_error";
 
 const TITLES: Record<ApiErrorCode, string> = {
@@ -57,6 +63,12 @@ const TITLES: Record<ApiErrorCode, string> = {
   origin_forbidden: "Browser origins are not allowed",
   forbidden_network: "Source network not allowed",
   misdirected_request: "Unknown host",
+  conflict: "Not possible in the current state",
+  employee_busy: "The employee is busy",
+  account_unavailable: "The account cannot be used now",
+  no_account: "The employee has no account",
+  confirmation_required: "Confirmation required",
+  limit_exceeded: "Over a limit of the profile",
   internal_error: "Internal error",
 };
 

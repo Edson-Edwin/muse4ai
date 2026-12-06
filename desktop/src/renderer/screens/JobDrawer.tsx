@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { allowedActions, ERROR_HINT, ERROR_LABEL, type JobAction } from "@shared/jobMachine";
 import { formatDateTime, formatElapsed, formatTime } from "@shared/format";
 import type { Asset, Attempt, Job } from "@shared/types";
+import { isTaskTurnRequest, taskCodeOfTurnRequest } from "@shared/employee/tasks";
 import { Avatar } from "../components/Avatar";
 import { Confirm, Drawer, Menu } from "../components/Overlay";
 import { Button, Pill, Spinner } from "../components/ui";
@@ -14,7 +15,7 @@ import { onEntity, pushToast, setState, useUi } from "../lib/store";
 import { cx, jobLabel, JOB_TONE, thumbUrl } from "../lib/ui";
 import { openLightbox, recreate } from "./JobCard";
 import { openChain } from "./Extend";
-import { ChatAnswer } from "./ChatResult";
+import { ChatAnswer, OpenTaskButton } from "./ChatResult";
 import { EXEC_PATH_LABEL } from "@shared/execution";
 import { t } from "@shared/i18n";
 
@@ -76,7 +77,9 @@ export function JobDrawer() {
   const acc = job?.accountId ? accounts.find((a) => a.id === job.accountId) ?? null : null;
   // R50 — an extend step is pinned to the source's account and belongs to its chain: no account change, no free re-create.
   const EXTEND_HIDDEN: JobAction[] = ["changeAccount", "recreate", "editResend"];
-  const actions = job ? allowedActions(job.state, { errorClass: job.errorClass, remoteRef: job.remoteRef }).filter((a) => job.operation !== "extend" || !EXTEND_HIDDEN.includes(a)) : [];
+  // Build 4.0 AC-TSK-06 — a turn of an employee's task: nothing here sends it again; the task does (“Chạy lại”).
+  const taskOf = job ? taskCodeOfTurnRequest(job.clientRequestId) : null;
+  const actions = job ? allowedActions(job.state, { errorClass: job.errorClass, remoteRef: job.remoteRef, taskTurn: isTaskTurnRequest(job.clientRequestId) }).filter((a) => job.operation !== "extend" || !EXTEND_HIDDEN.includes(a)) : [];
   const siteName = job?.site === "vibes" ? "Vibes" : "Muse";
 
   const run = async (a: JobAction) => {
@@ -140,8 +143,9 @@ export function JobDrawer() {
         label={t("Chi tiết lượt")}
         title={job ? <span className="flex items-center gap-2">{t("Chi tiết lượt")}{" "}<Pill tone={JOB_TONE[job.state]}>{jobLabel(job.state)}</Pill></span> : t("Chi tiết lượt")}
         footer={
-          job && actions.length ? (
+          job && (actions.length || taskOf) ? (
             <>
+              {taskOf && <OpenTaskButton code={taskOf} primary onOpen={close} />}
               {actions.map((a) =>
                 a === "changeAccount" ? (
                   <Menu
