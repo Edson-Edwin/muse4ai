@@ -151,13 +151,19 @@ export class HttpJobRunner {
             return this.beforeSend(job.id, accountId, e, attemptId, fail);
           }
         } else sessionId = randomUUID();
-        await this.o.exec.paced(accountId, abort.signal);
-        throwIfAborted(abort.signal);
-        // R93: the conversation id (and baseline) are written before the send, in one store transaction. An extend
-        // step also marks its conversation unresolved until a result or a settled failure (no second chain meanwhile).
-        if (source) this.o.repo.markMuseUnresolved(accountId, source.conversation, job.id);
-        job = this.o.setJob(job.id, "submitting", { remoteSessionId: sessionId, baselineUserMsgs: baseline, submitIntentAt: this.o.now() });
-        afterSend = true;
+        const turn = await this.o.exec.paced(accountId, abort.signal);
+        try {
+          throwIfAborted(abort.signal);
+          // R93: the conversation id (and baseline) are written before the send, in one store transaction. An extend
+          // step also marks its conversation unresolved until a result or a settled failure (no second chain meanwhile).
+          if (source) this.o.repo.markMuseUnresolved(accountId, source.conversation, job.id);
+          job = this.o.setJob(job.id, "submitting", { remoteSessionId: sessionId, baselineUserMsgs: baseline, submitIntentAt: this.o.now() });
+          afterSend = true;
+        } catch (e) {
+          turn.cancel(); // nothing was sent: the next sender does not wait a gap for it
+          throw e;
+        }
+        turn.sent(); // R101: the gap to this account's next send counts from here
         let stream: number | null = null;
         try {
           stream = await ch.send(sessionId, items);

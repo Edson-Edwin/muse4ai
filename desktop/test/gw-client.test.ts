@@ -6,14 +6,17 @@ import { responderHandshake, type Transport } from "../src/shared/gateway/noise"
 import { bytes, concat, decodeFields, fieldBytes, fieldString, fieldVarint, num, str } from "../src/shared/gateway/proto";
 import { classifyGatewaySignal, isDirect } from "../src/main/adapter/muse/httpProtocol";
 import { ChannelError, ElectronHttpChannel, type ChannelPage } from "../src/main/adapter/muse/httpChannel";
+import { ExecutionManager } from "../src/main/execution";
 
 // A fake Muse gateway speaking Noise XX + the framed request protocol, over an in-memory socket (Build 2.0 P3a).
 
 type Handler = (req: { method: string; path: string; body: unknown }, reply: (frames: { status?: number; headers?: [string, string][]; data?: Uint8Array; end?: boolean }[]) => void) => void;
 
-function fakeGateway(opts: { handler: Handler; challenge?: boolean; tokenStatus?: number; vmStates?: string[]; calls?: { url: string; body?: string }[] }) {
+function fakeGateway(opts: { handler: Handler; challenge?: boolean; tokenStatus?: number; vmStates?: string[]; calls?: { url: string; body?: string }[]; socketFails?: number }) {
   let server!: { onClient: (m: Uint8Array) => void };
   const states = opts.vmStates ? [...opts.vmStates] : null;
+  /** The first `socketFails` sockets end in an error instead of opening: the machine behind them is not up yet. */
+  let socketFails = opts.socketFails ?? 0;
   const env: GatewayEnv = {
     fetch: async (url, init) => {
       opts.calls?.push({ url, body: init?.body });
@@ -27,6 +30,13 @@ function fakeGateway(opts: { handler: Handler; challenge?: boolean; tokenStatus?
     },
     openSocket: (url) => {
       expect(url).toContain("wss://hatch.metaaivm.com/v1/noise?");
+      opts.calls?.push({ url: "socket" });
+      if (socketFails > 0) {
+        socketFails--;
+        const dead: SocketLike = { binaryType: "", readyState: 3, send: () => undefined, close: () => undefined, onopen: null, onerror: null, onclose: null, onmessage: null };
+        setTimeout(() => dead.onerror?.(), 0);
+        return dead;
+      }
       const sock: SocketLike = {
         binaryType: "",
         readyState: 1,
@@ -280,6 +290,34 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
     await expect(direct.connect()).rejects.toMatchObject({ reason: "proxy" });
   });
 
+  it("the wake trace of a connect — successful or not — reaches the log through the checked page reply; an oversized trace is a protocol mismatch", async () => {
+    const mgr = (ch: ElectronHttpChannel, logs: unknown[][]) =>
+      new ExecutionManager({ channelFor: () => ch, now: () => Date.now(), log: (...a) => void logs.push(a), changed: () => undefined, switchedToUi: () => undefined, incompatible: () => undefined, httpEnabled: () => true, timings: { reconnectDelaysMs: [] } });
+    const wake = { states: ["SUSPENDED", "UNKNOWN"], ms: 10_000, tries: 2 };
+    const okLogs: unknown[][] = [];
+    const ok = new ElectronHttpChannel({ openPage: async () => page({ connect: { ok: true, vmState: "UNKNOWN", woke: true, wake } }), script: () => "" });
+    await mgr(ok, okLogs).ensureConnected("acc-1");
+    expect(okLogs).toEqual([["info", "path", "gw.wake", { id: "acc-1", ...wake }]]);
+
+    const failLogs: unknown[][] = [];
+    const never = { states: ["SUSPENDED"], ms: 90_000, tries: 0 };
+    const failed = new ElectronHttpChannel({
+      openPage: async () => page({ connect: { ok: false, reason: "connect_failed", step: "wake", status: null, message: "Máy chạy Muse của tài khoản chưa thức dậy", wake: never } }),
+      script: () => "",
+    });
+    await expect(mgr(failed, failLogs).ensureConnected("acc-2")).rejects.toMatchObject({ reason: "connect_failed" });
+    expect(failLogs).toEqual([["warn", "path", "gw.wake", { id: "acc-2", failed: true, ...never }]]);
+
+    // A connect that did not wake logs nothing about a wake.
+    const quietLogs: unknown[][] = [];
+    const quiet = new ElectronHttpChannel({ openPage: async () => page({ connect: { ok: true, vmState: "RUNNING", woke: false } }), script: () => "" });
+    await mgr(quiet, quietLogs).ensureConnected("acc-3");
+    expect(quietLogs).toEqual([]);
+
+    const bad = new ElectronHttpChannel({ openPage: async () => page({ connect: { ok: true, vmState: null, woke: true, wake: { states: Array(13).fill("X"), ms: 1, tries: 1 } } }), script: () => "" });
+    await expect(bad.connect()).rejects.toMatchObject({ reason: "protocol_mismatch" });
+  });
+
   it("downloads are streamed: pieces arrive over several pulls, at most 2 files per page at once, lengths are checked", async () => {
     let live = 0;
     let peak = 0;
@@ -482,6 +520,40 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
       expect((err as Error).message).toMatch(/mạng\/proxy/);
       expect(classifyGatewaySignal(0, "network", (err as Error).message)).toBeNull();
       expect(calls.map((x) => x.url)).toEqual(["/api/session?vm_state=live"]);
+    });
+    it("after a wake Muse may answer UNKNOWN for a machine that is up: the socket is tried while it says so, a failed try only means 'not up yet' (cold starts 06/12)", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["SUSPENDED", "SUSPENDED", "UNKNOWN"], socketFails: 1, calls })));
+      const r = await c.connect();
+      // Reads at 2 s (SUSPENDED) and 4 s (UNKNOWN → first try fails); the next try is 5 s later at the earliest → 10 s.
+      expect(r).toEqual({ vmState: "UNKNOWN", woke: true, wake: { states: ["SUSPENDED", "UNKNOWN"], ms: 10_000, tries: 2 } });
+      expect(c.isOpen()).toBe(true);
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(2);
+      expect(calls.filter((x) => x.url === "/api/hatch/vm/wake").map((x) => JSON.parse(x.body!))).toEqual([{ vm_id: "vm-123", retry_count: 0 }]);
+    });
+    it("public issues #13/#14/#17 on the channel: UNKNOWN for a machine that is asleep → the socket fails once, one wake, the socket is tried again until it opens", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["UNKNOWN"], socketFails: 2, calls })));
+      const r = await c.connect();
+      expect(r).toEqual({ vmState: "UNKNOWN", woke: true, wake: { states: ["UNKNOWN"], ms: 8_000, tries: 2 } });
+      expect(c.isOpen()).toBe(true);
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(3);
+      expect(calls.filter((x) => x.url === "/api/hatch/vm/wake").map((x) => JSON.parse(x.body!).retry_count)).toEqual([0]);
+    });
+    it("UNKNOWN with a socket that never opens fails as step wake after 90 s; the tries are spaced (15, not one per read) and the trace says what was seen", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["UNKNOWN"], socketFails: Infinity, calls })));
+      const err = (await c.connect().catch((e: unknown) => e)) as { reason: string; detail: { step: string; wake: unknown } };
+      expect(err).toMatchObject({ reason: "connect_failed", detail: { step: "wake", wake: { states: ["UNKNOWN"], ms: 90_000, tries: 15 } } });
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(1 + 15);
+      expect(calls.filter((x) => x.url === "/api/hatch/vm/wake").map((x) => JSON.parse(x.body!).retry_count)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    });
+    it("a refused token during the wake is not waited out: it fails at once as step token", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["SUSPENDED", "UNKNOWN"], tokenStatus: 401, calls })));
+      await expect(c.connect()).rejects.toMatchObject({ reason: "connect_failed", detail: { step: "token", status: 401 } });
+      expect(calls.filter((x) => x.url === "/api/hatch/vm/wake")).toHaveLength(1);
+      expect(calls.some((x) => x.url === "socket")).toBe(false);
     });
     it("a machine that never wakes fails as connect_failed step wake after 90 s, re-sending the wake every 10 s", async () => {
       const calls: { url: string; body?: string }[] = [];

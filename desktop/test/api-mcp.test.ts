@@ -1,6 +1,7 @@
 import { API_BUCKETS } from "../src/shared/api/constants";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client as Client2, StreamableHTTPClientTransport as Transport2 } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtureMedia, makeApi, mcpPost, modernMeta, type ApiRig } from "./apiHelpers";
 import { makeHarness, seedAccounts, type Harness } from "./helpers";
@@ -8,9 +9,12 @@ import { makeHarness, seedAccounts, type Harness } from "./helpers";
 let h: Harness;
 let rig: ApiRig | null = null;
 let client: Client | null = null;
+let client2: Client2 | null = null;
 afterEach(async () => {
   await client?.close().catch(() => undefined);
   client = null;
+  await client2?.close().catch(() => undefined);
+  client2 = null;
   await rig?.close();
   rig = null;
   if (h) {
@@ -212,5 +216,57 @@ describe("MCP access control", () => {
     const job = h.repo.getJob(r.json.result.structuredContent.jobs[0].id)!;
     expect(job.mode).toBe("reference");
     expect(job.referenceIds).toHaveLength(1);
+  });
+});
+
+// Public issue #10 (13/11): MCP clients built on @modelcontextprotocol/client 2.x take the stateless 2026-07-28 revision
+// when the server offers it, and that revision makes `ttlMs` + `cacheScope` required on every list and read result
+// (SEP-2549). Without them the client refused tools/list, retried ten times and dropped the server.
+describe("public issue #10 — @modelcontextprotocol/client 2.x on the 2026-07-28 revision", () => {
+  it("connects, lists 8 tools and the guide, reads the guide and calls a tool; list and read results carry ttlMs and cacheScope", async () => {
+    h = makeHarness({ cfg: () => ({ media: fixtureMedia, submitDelayMs: 0, generateDelayMs: 0 }) });
+    await seedAccounts(h, ["Mây"]);
+    rig = await makeApi(h);
+    const seen: { rpc: string; version: string | null; result: Record<string, unknown> | null }[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const res = await fetch(input, init);
+      const rpc = typeof init?.body === "string" ? ((JSON.parse(init.body) as { method?: string }).method ?? "") : "";
+      const body = (await res
+        .clone()
+        .json()
+        .catch(() => null)) as { result?: Record<string, unknown> } | null;
+      seen.push({ rpc, version: new Headers(init?.headers).get("mcp-protocol-version"), result: body?.result ?? null });
+      return res;
+    };
+    // `auto`: probe with server/discover and take the 2026-07-28 revision when the server offers it (the SDK default stays on the 2025 handshake).
+    client2 = new Client2({ name: "muse-test-2x", version: "1.0.0" }, { versionNegotiation: { mode: "auto" } });
+    await client2.connect(new Transport2(new URL(`${rig.base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${rig.gen}` } }, fetch: fetchImpl }));
+    const tools = await client2.listTools();
+    expect(tools.tools.map((t) => t.name).sort()).toEqual(["muse_cancel_job", "muse_chat", "muse_extend_video", "muse_generate", "muse_get_extend", "muse_get_job", "muse_list_jobs", "muse_status"]);
+    const resources = await client2.listResources();
+    expect(resources.resources.map((r) => r.uri)).toEqual(["muse4ai://guide"]);
+    const guide = await client2.readResource({ uri: "muse4ai://guide" });
+    expect((guide.contents[0] as { text?: string }).text?.length ?? 0).toBeGreaterThan(200);
+    const st = await client2.callTool({ name: "muse_status", arguments: {} });
+    expect(st.isError).toBeFalsy();
+
+    // The client really spoke the stateless revision (this test would pass on the legacy handshake without proving anything).
+    const of = (rpc: string) => seen.filter((x) => x.rpc === rpc);
+    for (const rpc of ["tools/list", "resources/list", "resources/read", "tools/call"]) {
+      expect(of(rpc).length, rpc).toBeGreaterThan(0);
+      expect(of(rpc).every((x) => x.version === "2026-07-28"), rpc).toBe(true);
+    }
+    expect(seen.some((x) => x.rpc === "initialize")).toBe(false);
+    // What the server put on the wire: the tool list depends on the caller's scope → private; the guide is the same for everyone.
+    expect(of("tools/list")[0].result).toMatchObject({ ttlMs: 300_000, cacheScope: "private" });
+    expect(of("resources/list")[0].result).toMatchObject({ ttlMs: 3_600_000, cacheScope: "public" });
+    expect(of("resources/read")[0].result).toMatchObject({ ttlMs: 3_600_000, cacheScope: "public" });
+    // A read-only key gets its own (shorter) list — the reason the list may not be cached across credentials.
+    const ro = new Client2({ name: "muse-test-2x-ro", version: "1.0.0" }, { versionNegotiation: { mode: "auto" } });
+    await ro.connect(new Transport2(new URL(`${rig.base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${rig.read}` } } }));
+    const roTools = (await ro.listTools()).tools.map((t) => t.name);
+    await ro.close();
+    expect(roTools).not.toContain("muse_generate");
+    expect(roTools).toContain("muse_status");
   });
 });

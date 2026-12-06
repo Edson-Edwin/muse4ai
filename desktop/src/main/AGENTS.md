@@ -11,6 +11,9 @@
 - A run moves its job out of `queued` synchronously, before any await, and the scheduler skips jobs with a live run, because a job still queued during an async pre-check gets leased to a second account and sent twice.
 - A proxy change holds an exclusive `proxy` lease for its whole wait and, after the 60 s wait, while the user is asked “Dừng chờ” (lapsing after 2 minutes); it then drops the direct channel, because nothing may be sent between the old and new proxy and the channel socket was opened through the old one.
 
+## Sending
+- One account's sends are spaced by a turn (`ExecutionManager.paced` → `SendTurn`) that the sender ends at the moment it hands the message over (`sent()`), or gives back unsent (`cancel()`), on the channel and on the page path alike, because a gap measured between the ends of two waits shrank by whatever the first sender still did before sending (weekly audit 16/11, public issue #12).
+
 ## Muse quota
 - The account's stored Usage snapshot (weekly part + additional part, read time, failure count, block source) is the only quota truth: reads run under the account's `quota` lease, never during a page (UI/Vibes) turn but alongside live HTTP turns, reasons (b)(c) at most once per 10 minutes, a failed read keeps the previous numbers, and status/REST/MCP only display it, because a read from any other path could race a send or fake fresh numbers while concurrent HTTP turns would otherwise starve or flood reads.
 - Quota changes the order of "auto" Muse assignment and may block an account only when the snapshot says nothing is left; an unread or unreadable part never blocks, and a limit Muse reported is lifted only by its time, because the provider's own refusal stays the safety net.

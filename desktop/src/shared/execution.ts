@@ -168,6 +168,16 @@ export function incompatibleAppWide(seen: ReadonlyMap<string, number>, now: numb
 }
 
 // ------------------------------------------------------------------ pacing (R101)
+/**
+ * One account's turn to send (R101). The caller calls `sent()` at the moment it hands the message over — the gap to the
+ * account's next send counts from there — or `cancel()` when it gives up before sending. Both are safe to call twice;
+ * the first call wins, and the next sender waits until one of them was called.
+ */
+export interface SendTurn {
+  sent(): void;
+  cancel(): void;
+}
+
 export function submitGap(rand: () => number = Math.random): number {
   return Math.round(SUBMIT_GAP_MIN_MS + (SUBMIT_GAP_MAX_MS - SUBMIT_GAP_MIN_MS) * Math.min(1, Math.max(0, rand())));
 }

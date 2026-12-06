@@ -8,6 +8,7 @@
 - The app-managed HTTPS proxy forwards `/v1/*`, `/mcp`, `/oauth/*` and `/.well-known/oauth-*` to `127.0.0.1` (the OAuth paths so an agent can discover and run sign-in on the stable address too) and overwrites an ingress marker header the API requires for domain Host names, so nothing else can impersonate the domain route.
 - The app's own health probes carry a random per-run in-memory token, and only `/v1/health` with that token is left out of the request log.
 - A busy or reserved API port is reported with a suggested free port and changed only by the user, because agents keep the configured URL.
+- Every result the stateless MCP revision lets a client cache (discover, tool and resource lists, resource reads) carries `ttlMs` and `cacheScope` from `shared/api/mcpProtocol.ts`, and anything that depends on the caller's scope is `private`; the legacy revisions get no such fields, because 2.x clients drop a server whose list lacks the hints (public issue #10) and a shared cache must never serve one key's tool list to another.
 
 ## Employees and tasks (Build 4.0)
 - Every employee/task operation is one method of `StaffApi` (`staff.ts`), called by both the REST route and the MCP tool with the caller's `KeyCtx`; the method itself checks the permission and whose task it is, because a rule kept in a route or a tool is missed by the other transport.

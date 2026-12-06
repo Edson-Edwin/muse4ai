@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   // Same `@shared` alias as the renderer build, for renderer modules that tests import directly.
-  resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared"), "@content": path.resolve(__dirname, "../content") } },
+  resolve: { alias: { "@shared": path.resolve(import.meta.dirname, "src/shared"), "@content": path.resolve(import.meta.dirname, "../content") } },
   test: {
     environment: "node",
     include: ["test/**/*.test.ts"],

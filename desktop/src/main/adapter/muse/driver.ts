@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { VERIFIED_CAPABILITIES } from "../../../shared/capabilities";
 import { vmConnectFirst, vmDisabled } from "../../../shared/gateway/vmState";
 import { parseTokenAmount, resetLabelToTime } from "../../../shared/quota";
+import type { SendTurn } from "../../../shared/execution";
 import type { CapabilityKey, JobKind, Quota } from "../../../shared/types";
 import { AbortedError, AdapterError, type MediaRef, type MuseAdapter, type ObserveHooks, type ObserveResult, type SubmitHooks, type SubmitResult, type SubmitSpec, sleep, throwIfAborted } from "../types";
 import {
@@ -75,8 +76,8 @@ export interface PageCtl {
 export interface DriverDeps {
   page: () => PageCtl;
   exitIp: () => Promise<{ ip: string; country: string | null }>;
-  /** Account-wide send pacing shared with HTTP, before the durable send intent. */
-  beforeSend?: (signal: AbortSignal) => Promise<void>;
+  /** Account-wide send pacing shared with HTTP, before the durable send intent; the turn it returns ends at the click (R101). */
+  beforeSend?: (signal: AbortSignal) => Promise<SendTurn | void>;
   now?: () => number;
   /** Injectable for tests (deterministic time). */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -241,17 +242,29 @@ export class MuseDriver implements MuseAdapter {
   }
 
   private async wake(vmId: string, signal?: AbortSignal): Promise<void> {
-    const code = js(
-      `async (api, body, t) => { const c = new AbortController(); const tm = setTimeout(() => c.abort(), t);
+    const attempt = randomUUID();
+    const request = (retry: number) =>
+      this.page.eval(
+        js(
+          `async (api, body, t) => { const c = new AbortController(); const tm = setTimeout(() => c.abort(), t);
         try { const r = await fetch(api, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: c.signal }); return r.status; }
         catch (e) { return 0; } finally { clearTimeout(tm); } }`,
-      MUSE.wakeApi,
-      { vm_id: vmId, retry_count: 0, connect_attempt_id: randomUUID() },
-      TIMEOUTS.wakeFetch,
-    );
-    await this.page.eval(code, TIMEOUTS.wakeFetch + 3000);
+          MUSE.wakeApi,
+          { vm_id: vmId, retry_count: retry, connect_attempt_id: attempt },
+          TIMEOUTS.wakeFetch,
+        ),
+        TIMEOUTS.wakeFetch + 3000,
+      );
+    // Same cadence as the direct channel (shared/gateway/client.ts): ask again every 2 s, repeat the wake request
+    // every `wakeRepeat` with a rising retry count, give up after `wakePoll`.
     const until = this.now() + TIMEOUTS.wakePoll;
+    let retry = 0;
+    let lastRequest = -Infinity;
     while (this.now() < until) {
+      if (this.now() - lastRequest >= TIMEOUTS.wakeRepeat) {
+        lastRequest = this.now();
+        await request(retry++);
+      }
       await this.wait(2000, signal);
       const s = await this.sessionInfo();
       // Only a real session answer counts; after a wake Muse may keep saying UNKNOWN while the machine already works.
@@ -339,9 +352,15 @@ export class MuseDriver implements MuseAdapter {
     const current = await this.page.eval<string>(js(`(sel) => (document.querySelector(sel.textarea) || {}).value || ""`, SEL));
     if (current !== message) throw new AdapterError("PRE_SUBMIT_TRANSIENT", "Prompt trong ô nhập của Muse bị thay đổi");
     const before = await this.state();
-    await this.d.beforeSend?.(signal);
-    throwIfAborted(signal);
-    hooks.onBeforeSend();
+    const turn = await this.d.beforeSend?.(signal);
+    try {
+      throwIfAborted(signal);
+      hooks.onBeforeSend();
+    } catch (e) {
+      turn?.cancel();
+      throw e;
+    }
+    turn?.sent();
     // ---- after this line nothing may be retried automatically (R12). Exactly one click; no Enter fallback.
     try {
       const clicked = await this.page.click(SEND_MARK);
@@ -606,10 +625,16 @@ export class MuseDriver implements MuseAdapter {
     const current = await this.page.eval<string>(js(`(sel) => (document.querySelector(sel.textarea) || {}).value || ""`, SEL));
     if (current !== message) throw new AdapterError("PRE_SUBMIT_TRANSIENT", "Lời nhắn trong ô nhập của Muse bị thay đổi");
     throwIfAborted(hooks.signal);
-    await this.d.beforeSend?.(hooks.signal);
-    throwIfAborted(hooks.signal);
-    hooks.onCheckpoint(checkpoint);
-    hooks.onBeforeSend(source.conversation);
+    const turn = await this.d.beforeSend?.(hooks.signal);
+    try {
+      throwIfAborted(hooks.signal);
+      hooks.onCheckpoint(checkpoint);
+      hooks.onBeforeSend(source.conversation);
+    } catch (e) {
+      turn?.cancel();
+      throw e;
+    }
+    turn?.sent();
     // ---- after this line nothing may be retried automatically (R12/R58). Exactly one click.
     let clicked = false;
     try {

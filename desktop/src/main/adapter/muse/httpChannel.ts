@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { AckResult, CancelResult, ConnectResult, FileNextResult, FileStartResult, FsResult, HistoryResult, PfsResult, PollResult, ProbeResult, SessionsResult, StateResult, StreamResult, type SendItem } from "../../../shared/gateway/bridge";
+import { AckResult, CancelResult, ConnectResult, FileNextResult, FileStartResult, FsResult, HistoryResult, PfsResult, PollResult, ProbeResult, SessionsResult, StateResult, StreamResult, type SendItem , type WakeTraceResult } from "../../../shared/gateway/bridge";
 import { PFS_OP_BUDGET_MS, type PfsOp, type PfsReply } from "../../../shared/gateway/profileFs";
 import { FS_REQUEST_TIMEOUT_MS, uploadTarget, uploadToWorkspace, type FsOp } from "../../../shared/gateway/upload";
 import { stripAttachmentMarkers, type GwHistory, type GwSessionState } from "../../../shared/gateway/events";
@@ -27,6 +27,8 @@ export interface HttpChannel {
   connect(signal?: AbortSignal): Promise<void>;
   /** The last successful connect had to wake the suspended Muse machine first (diagnostics only). */
   readonly lastWoke?: boolean;
+  /** What the last connect attempt — successful or not — saw while it woke the machine; null when it did not wake. */
+  readonly lastWake?: WakeTraceResult | null;
   /** Last known socket state (refreshed by poll/connect/checkOpen and after any failed call). */
   isOpen(): boolean;
   /**
@@ -167,6 +169,7 @@ export class ElectronHttpChannel implements HttpChannel {
 
   /** True when the last successful connect had to wake the account's suspended Muse machine first. */
   lastWoke = false;
+  lastWake: WakeTraceResult | null = null;
 
   async connect(): Promise<void> {
     const p = await this.ensurePage();
@@ -178,7 +181,9 @@ export class ElectronHttpChannel implements HttpChannel {
     const resolved = await p.resolveProxy(GW_PROXY_CHECK_URL).catch(() => "DIRECT");
     if (isDirect(resolved)) throw new ChannelError("Proxy của tài khoản không dùng được cho kênh trực tiếp", "proxy");
     // Up to: wake wait + socket + handshake, twice when the first socket fails (client.ts connect()).
+    this.lastWake = null;
     const r = await this.call(ConnectResult, "connect()", "connect", GW_CONNECT_TIMEOUT_MS);
+    this.lastWake = r.wake ?? null;
     if (r.ok) {
       this.open = true;
       this.authFails = 0;

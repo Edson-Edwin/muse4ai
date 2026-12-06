@@ -13,14 +13,22 @@ const reset = z.object({ code: z.number().int(), reason: shortStr(200) }).nullab
 const gwError = z.object({ code: shortStr(100).nullable(), message: shortStr(300).nullable() });
 const gwFile = z.object({ path: shortStr(4_000), mime: shortStr(200).nullable(), byteLen: z.number().nonnegative().nullable(), name: shortStr(400).nullable() });
 
+/**
+ * What a connect saw while it woke the account's machine (client.ts `WakeTrace`): Muse's states in the order they
+ * first appeared, the length of the wait and how often the socket was tried. Diagnostics for the log only.
+ */
+export const WakeTraceResult = z.object({ states: z.array(shortStr(30)).max(12), ms: z.number().nonnegative(), tries: z.number().int().nonnegative() });
+export type WakeTraceResult = z.infer<typeof WakeTraceResult>;
+
 export const ConnectResult = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), vmState: shortStr(50).nullable(), woke: z.boolean().optional() }),
+  z.object({ ok: z.literal(true), vmState: shortStr(50).nullable(), woke: z.boolean().optional(), wake: WakeTraceResult.optional() }),
   z.object({
     ok: z.literal(false),
     reason: z.enum(["connect_failed", "stream_lost", "protocol_mismatch", "fetch_failed"]),
     step: shortStr(30).nullable(),
     status: z.number().int().nullable(),
     message: shortStr(300),
+    wake: WakeTraceResult.optional(),
   }),
 ]);
 export type ConnectResult = z.infer<typeof ConnectResult>;

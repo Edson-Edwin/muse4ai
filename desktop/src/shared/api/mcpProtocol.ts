@@ -27,6 +27,13 @@ export const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 
 export const ALL_VERSIONS: string[] = [...MCP_MODERN_VERSIONS, ...MCP_LEGACY_VERSIONS];
 
+// The 2026-07-28 revision makes `ttlMs` + `cacheScope` required on discover, list and read results (SEP-2549); a client
+// built on @modelcontextprotocol/client 2.x refuses a result without them and drops the server (public issue #10).
+/** The same for every caller until the app is updated: discover, the resource list, the guide text. */
+export const MCP_CACHE_SHARED = { ttlMs: 3_600_000, cacheScope: "public" } as const;
+/** Depends on the credential (the tool list follows the key's scope): never reused across callers, re-read after 5 minutes. */
+export const MCP_CACHE_PER_CALLER = { ttlMs: 300_000, cacheScope: "private" } as const;
+
 export const isModernVersion = (v: string | null | undefined) => !!v && (MCP_MODERN_VERSIONS as readonly string[]).includes(v);
 export const isLegacyVersion = (v: string | null | undefined) => !!v && (MCP_LEGACY_VERSIONS as readonly string[]).includes(v);
 

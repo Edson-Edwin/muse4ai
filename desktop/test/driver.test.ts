@@ -56,6 +56,7 @@ function fakePage(scene: Scene) {
       const r = (v: unknown) => v as T;
       if (code.includes("/api/hatch/vm/wake")) {
         log.push("wake " + (/vm_id\\?":\\?"([^"\\]+)/.exec(code)?.[1] ?? "?"));
+        log.push("retry " + (/retry_count\\?":(\d+)/.exec(code)?.[1] ?? "?"));
         return r(null);
       }
       if (code.includes("/api/session")) {
@@ -140,6 +141,8 @@ describe("MuseDriver.checkSession", () => {
   // showed "Connected"; the check waited for RUNNING, failed three times in a row and the account was paused.
   const assigned = (vm_state?: string) => ({ status: 200, body: { status: "assigned", vm_id: "vm-123", ...(vm_state === undefined ? {} : { vm_state }) } });
   const wakes = (log: string[]) => log.filter((l) => l.startsWith("wake "));
+  /** The `retry_count` of each wake request, in order. */
+  const retries = (log: string[]) => log.filter((l) => l.startsWith("retry ")).map((l) => Number(l.slice(6)));
 
   it("UNKNOWN is a working machine: the check passes without a wake", async () => {
     for (const st of ["UNKNOWN", "unknown"]) {
@@ -165,13 +168,22 @@ describe("MuseDriver.checkSession", () => {
     await expect(m.d.checkSession()).resolves.toBeUndefined();
     expect(wakes(m.log)).toEqual(["wake vm-123"]);
   });
-  it("a machine that stays SUSPENDED fails as transient after the bounded wait", async () => {
+  it("public issues #13/#17: a machine that needs 32 s to start passes — the wake is repeated every 10 s (20 s and a single wake failed the job)", async () => {
+    // The first read and 15 polls (2 s apart) say SUSPENDED, the 16th says UNKNOWN.
+    const m = mk({ sessions: [...Array(16).fill(assigned("SUSPENDED")), assigned("UNKNOWN")] });
+    const t0 = clock;
+    await expect(m.d.checkSession()).resolves.toBeUndefined();
+    expect(clock - t0).toBe(32_000);
+    expect(wakes(m.log)).toEqual(Array(4).fill("wake vm-123")); // at 0, 10, 20 and 30 s
+    expect(retries(m.log)).toEqual([0, 1, 2, 3]);
+  });
+  it("a machine that stays SUSPENDED fails as transient after the bounded wait (60 s, six wake requests)", async () => {
     const m = mk({ session: assigned("SUSPENDED") });
     const t0 = clock;
     await expect(m.d.checkSession()).rejects.toMatchObject({ cls: "PRE_SUBMIT_TRANSIENT", message: "Máy ảo Muse chưa khởi động xong" });
-    expect(wakes(m.log)).toEqual(["wake vm-123"]);
-    expect(clock - t0).toBeGreaterThanOrEqual(20_000);
-    expect(clock - t0).toBeLessThan(40_000);
+    expect(wakes(m.log)).toEqual(Array(6).fill("wake vm-123"));
+    expect(retries(m.log)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(clock - t0).toBe(60_000);
   });
   it("a failed session read during the wake wait never counts as a running machine", async () => {
     const m = mk({ sessions: [assigned("SUSPENDED"), { status: 0, body: null }] });

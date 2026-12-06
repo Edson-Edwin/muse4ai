@@ -8,7 +8,7 @@ Bốn nhánh chỉ đọc mã, không chạy app. Mọi phát hiện dưới đ�
 
 - 14 phát hiện: 3 mức cao (dữ liệu/khoá), 11 mức vừa/thấp. Không có phát hiện mức nghiêm trọng.
 - Trạng thái từng phát hiện ở bảng mục 2; cập nhật mỗi lượt Execution.
-- Chưa có nhánh nào chạy thử trên Muse thật: SSH tới VPS còn hỏng, chỉ tài khoản thử A đăng nhập được (xem ledger Build 4.0).
+- Đợt rà này không chạy thử trên Muse thật; phần đó thuộc phase Phát hành (xem ledger Build 4.0).
 
 ## 2. Phát hiện và trạng thái
 
@@ -20,13 +20,13 @@ Bốn nhánh chỉ đọc mã, không chạy app. Mọi phát hiện dưới đ�
 | TECH-B-01 | Cao | App tắt giữa lúc giao việc cho hàng chờ có thể để lại job mồ côi → một việc gửi hai lần | `7ef0e7ad`: tạo job, gắn lượt, đổi trạng thái việc là một lần ghi; báo sự kiện sau khi ghi xong | `employee-tasks-coordinator.test.ts` (lỗi ghi lượt → không còn job, chạy lại gửi đúng một lần) PASS |
 | TECH-B-02 | Cao | "Hoàn tác" đổi tài khoản xoá/ghi đè tệp người dùng (hoặc Muse) đã sửa sau lần đổi bị lỗi | `7ef0e7ad` + `25009a0e`: chỉ trả lại đường dẫn lần nạp có thể đổi **và** còn đúng như lần nạp để lại (hoặc là tệp chính lần nạp báo lỗi); tệp đã đổi sau đó giữ nguyên, có thông báo nêu tệp | `employee-rules.test.ts` (undoScope) + `employee-swap.test.ts` 3 ca Hoàn tác PASS |
 | TECH-B-03 | Vừa | Chuyển nhân viên sang tài khoản mới và ghi lịch sử "xong" là hai lần ghi: tắt app giữa chừng → lần đổi bị ghi "lỗi" mà không thử lại/hoàn tác được | `7ef0e7ad`: một lần ghi | `employee-swap.test.ts` "the move and the history entry that says done are one write" PASS |
-| TECH-C-01 | Vừa | Danh sách việc: trang kế tải lỗi thì bị gọi lại liên tục khi cuối danh sách còn trong tầm nhìn | `4d4fa6c7`: trang lỗi chờ người dùng bấm "Thử lại"; "Thử lại" tải đúng trang còn thiếu | xem mục 3 |
-| TECH-C-02 | Vừa | Trang nhân viên và bảng chi tiết việc: tải lại lỗi thì im lặng, vẫn hiện dữ liệu cũ như mới | `4d4fa6c7`: băng báo "không tải lại được… bên dưới là dữ liệu đã tải lần trước" + "Thử lại" (Việt/Anh) | xem mục 3 |
-| TECH-C-03 | Vừa | Hộp "Giao việc" đóng được khi yêu cầu đang đi → mở lại là mã yêu cầu mới, giao trùng | `4d4fa6c7`: đang gửi thì không đóng được (Esc, nền, X, Huỷ) | xem mục 3 |
-| TECH-C-04 | Vừa | Hộp xác nhận (khôi phục bản sao lưu, gỡ tài khoản…) đóng được khi thao tác đang chạy; bấm xác nhận lại gửi lần hai | `4d4fa6c7`: hộp xác nhận dùng chung không đóng được khi đang chạy; khôi phục/gỡ có chốt một-lần | xem mục 3 |
+| TECH-C-01 | Vừa | Danh sách việc: trang kế tải lỗi thì bị gọi lại liên tục khi cuối danh sách còn trong tầm nhìn | `4d4fa6c7`: trang lỗi chờ người dùng bấm "Thử lại"; "Thử lại" tải đúng trang còn thiếu | Bộ kiểm màn hình trên app thật (`e2e/employees_ui_e2e.py`) 174/174 ở `777678ed` (06/12 07:22 UTC) |
+| TECH-C-02 | Vừa | Trang nhân viên và bảng chi tiết việc: tải lại lỗi thì im lặng, vẫn hiện dữ liệu cũ như mới | `4d4fa6c7`: băng báo "không tải lại được… bên dưới là dữ liệu đã tải lần trước" + "Thử lại" (Việt/Anh) | Như TECH-C-01: 174/174 ở `777678ed` |
+| TECH-C-03 | Vừa | Hộp "Giao việc" đóng được khi yêu cầu đang đi → mở lại là mã yêu cầu mới, giao trùng | `4d4fa6c7`: đang gửi thì không đóng được (Esc, nền, X, Huỷ) | Như TECH-C-01: 174/174 ở `777678ed` |
+| TECH-C-04 | Vừa | Hộp xác nhận (khôi phục bản sao lưu, gỡ tài khoản…) đóng được khi thao tác đang chạy; bấm xác nhận lại gửi lần hai | `4d4fa6c7`: hộp xác nhận dùng chung không đóng được khi đang chạy; khôi phục/gỡ có chốt một-lần | Như TECH-C-01: 174/174 ở `777678ed` |
 | TECH-D-02 | Vừa | `--timeout` của dòng lệnh không giới hạn thời gian chờ khi app không trả lời (70 giây × 3 lần thử) | `36e31b37`: mọi lần thử và nghỉ giữa các lần nằm trong hạn `--timeout` + 10 giây | `cli.test.ts` "--timeout bounds the waiting even when the app stops answering" PASS (2 giây yêu cầu → thoát mã 2 sau ~12 giây, đúng một yêu cầu) |
-| TECH-D-03 | Vừa | CI chưa đóng gói và thử khói bản Linux (AC-LNX-01/02 có thể hỏng mà CI vẫn xanh) | xem mục 3 | xem mục 3 |
-| TECH-D-04 | Vừa | Kiểm thông tin bản phát hành không chứng minh tệp cài tồn tại và khớp băm/kích thước (AC-REL-03) | xem mục 3 | xem mục 3 |
+| TECH-D-03 | Vừa | CI chưa đóng gói và thử khói bản Linux (AC-LNX-01/02 có thể hỏng mà CI vẫn xanh) | Việc `linux` trong `.github/workflows/windows-release.yml`: đóng gói tar.gz rồi chạy nó trong thư mục gốc Ubuntu (root và người dùng thường); bản phát hành chỉ được nháp khi cả Windows lẫn Linux đạt | CI lượt 42 và 43 của kho công khai: việc “Linux tar.gz” đạt (root 63/63, người dùng thường 69/69 ở lượt 42) |
+| TECH-D-04 | Vừa | Kiểm thông tin bản phát hành không chứng minh tệp cài tồn tại và khớp băm/kích thước (AC-REL-03) | `test/release-published.test.ts` + bước “The announced release is really there to download” trong `audit.yml`: đọc `/releases/latest.json`, tải tệp cài và so kích thước + SHA-256 | Chạy với trang đang xuất bản 06/12 07:46 UTC: tệp 2.0.0-beta.35 tải được, 171 759 492 B, băm khớp |
 
 Phát hiện được gộp: TECH-A-03 và TECH-D-01 là một lỗi do hai nhánh cùng thấy.
 
@@ -34,8 +34,9 @@ Phát hiện được gộp: TECH-A-03 và TECH-D-01 là một lỗi do hai nhá
 
 Cập nhật ở cuối mỗi lượt; nguồn trạng thái AC vẫn là `docs/build-4.0/ledger.md`.
 
-- TECH-C-01…04: đã sửa mã (`4d4fa6c7`); **chưa** chạy bộ kiểm màn hình thật sau sửa.
-- TECH-D-03, TECH-D-04: chưa sửa.
+- 14/14 phát hiện đã sửa và có bài kiểm chạy sau sửa (cột “Kiểm sau sửa”). Không còn phát hiện mở.
+- Phần chưa rà ở mục 5 vẫn nguyên: chưa rà không có nghĩa là đạt.
+- Sau đợt rà (06/12 13:48 UTC) có thêm bốn lỗi do người dùng báo trên kho công khai (#10, #12, #13/#14/#17); chúng được theo dõi ở `roadmap.md`, không phải phát hiện của đợt rà này.
 
 ## 4. Điểm mạnh nên giữ (bốn nhánh xác nhận khi đọc)
 

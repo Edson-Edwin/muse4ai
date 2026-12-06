@@ -9,6 +9,7 @@ import type { MuseAdapter, ProxyTestResult, VibesAdapter } from "./adapter/types
 import type { AccountUi, LoginResult, ProxyCreds } from "./coordinator";
 import { WebPage } from "./webpage";
 import { shouldThrottlePage, shouldUnloadPage } from "./idlePages";
+import type { SendTurn } from "../shared/execution";
 import type { Proxy, Site } from "../shared/types";
 import { classifyAuthMe } from "../shared/vibes";
 import type { ChannelPage } from "./adapter/muse/httpChannel";
@@ -28,7 +29,7 @@ export interface AccountHost {
   onPreviewFrame(accountId: string, dataUrl: string): void;
   /** The account is working on a job (its page must stay loaded). */
   busy?(accountId: string): boolean;
-  beforeSend?(accountId: string, signal: AbortSignal): Promise<void>;
+  beforeSend?(accountId: string, signal: AbortSignal): Promise<SendTurn | void>;
   /** R39 — “Dùng Vibes cho tài khoản này”; while off nothing of this profile may reach Vibes. */
   vibesEnabled?(accountId: string): boolean;
   /** Which page of the account is in use right now (preview shows that one). */

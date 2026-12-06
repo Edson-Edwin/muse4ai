@@ -22,7 +22,9 @@ function b64(bytes: Uint8Array): string {
 }
 
 function failure(err: unknown) {
-  if (err instanceof GatewayError) return { ok: false as const, reason: err.reason, step: err.detail.step ?? null, status: err.detail.status ?? null, message: err.message.slice(0, 300) };
+  if (err instanceof GatewayError) {
+    return { ok: false as const, reason: err.reason, step: err.detail.step ?? null, status: err.detail.status ?? null, message: err.message.slice(0, 300), ...(err.detail.wake ? { wake: err.detail.wake } : {}) };
+  }
   return { ok: false as const, reason: "protocol_mismatch" as const, step: null, status: null, message: String(err).slice(0, 300) };
 }
 
@@ -65,7 +67,7 @@ if (!w.__msg) {
       try {
         const r = await c.connect();
         cursor = 0;
-        return { ok: true as const, vmState: r.vmState, woke: r.woke };
+        return { ok: true as const, vmState: r.vmState, woke: r.woke, ...(r.wake ? { wake: r.wake } : {}) };
       } catch (err) {
         return failure(err);
       }

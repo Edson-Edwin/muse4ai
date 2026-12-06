@@ -5,6 +5,8 @@ import { API_MCP_REF_MAX_BYTES, MCP_DEFAULT_LEGACY, MCP_LATEST_LEGACY, type ApiB
 import type { ApiChain, ApiJob } from "../../shared/api/jobView";
 import {
   ALL_VERSIONS,
+  MCP_CACHE_PER_CALLER,
+  MCP_CACHE_SHARED,
   decodeHeaderValue,
   isLegacyVersion,
   isModernVersion,
@@ -201,18 +203,17 @@ export class McpHandler {
           capabilities: { tools: {}, resources: {} },
           _meta: { [META_SERVER_INFO]: this.serverInfo() },
           instructions: SERVER_INSTRUCTIONS,
-          ttlMs: 3_600_000,
-          cacheScope: "public",
+          ...MCP_CACHE_SHARED,
         });
       case "ping":
         return done({});
       case "tools/list":
-        return done({ tools: toolsFor(version, req.ctx.scope, !!this.d.staff) });
+        return done({ tools: toolsFor(version, req.ctx.scope, !!this.d.staff), ...MCP_CACHE_PER_CALLER });
       case "resources/list":
-        return done({ resources: [guideResource()] });
+        return done({ resources: [guideResource()], ...MCP_CACHE_SHARED });
       case "resources/read": {
         const r = readResource(m.params);
-        return "error" in r ? bad(RESOURCE_NOT_FOUND, r.error) : done(r.result);
+        return "error" in r ? bad(RESOURCE_NOT_FOUND, r.error) : done({ ...r.result, ...MCP_CACHE_SHARED });
       }
       case "tools/call": {
         const r = await this.callTool(req, m, version);

@@ -115,7 +115,13 @@ export const TIMEOUTS = {
   accept: 25_000,
   sessionFetch: 12_000,
   wakeFetch: 10_000,
-  wakePoll: 20_000,
+  /**
+   * Longest wait for a woken machine on the page path, the wake re-sent every `wakeRepeat` like the direct channel
+   * does. 20 s with a single wake request failed jobs on machines that were only slow to start, and three such
+   * failures paused the account (public issues #13, #17).
+   */
+  wakePoll: 60_000,
+  wakeRepeat: 10_000,
   evalDefault: 20_000,
   download: 180_000,
   downloadTries: 4,

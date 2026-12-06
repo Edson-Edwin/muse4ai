@@ -20,6 +20,7 @@ import {
   recordHttpSuccess,
   SELF_CHECK_EVERY_MS,
   submitGap,
+  type SendTurn,
   usesHttp,
   type AccountExecution,
   type BridgeStatus,
@@ -186,7 +187,8 @@ export class ExecutionManager {
         for (let i = 0; i <= this.t.reconnectDelaysMs.length; i++) {
           try {
             await ch.connect(signal);
-            if (ch.lastWoke) this.d.log("info", "path", "gw.wake", { id });
+            // The trace (Muse's states, the wait, socket tries) is what explains a slow cold start in the log.
+            if (ch.lastWoke) this.d.log("info", "path", "gw.wake", { id, ...(ch.lastWake ?? {}) });
             if (i > 0) this.d.log("info", "path", "gw.reconnect", { id, attempt: i });
             // R94: a new connection has no subscriptions — whoever reconnected (a send, a reconcile read, the pump),
             // every followed turn is registered again (live-like test 01/11: events were lost until history fallback).
@@ -194,6 +196,7 @@ export class ExecutionManager {
             return;
           } catch (e) {
             last = e;
+            if (ch.lastWake) this.d.log("warn", "path", "gw.wake", { id, failed: true, ...ch.lastWake });
             // Muse signals and proxy problems are not retried (R90, R96).
             if (e instanceof ChannelError && !["connect_failed", "stream_lost"].includes(e.reason)) throw e;
             if (i < this.t.reconnectDelaysMs.length) await sleep(this.t.reconnectDelaysMs[i], signal);
@@ -207,12 +210,24 @@ export class ExecutionManager {
     return ch;
   }
 
-  /** R101 — waits for this account's turn to send (0.4–1.2 s after the previous send). */
-  async paced(id: string, signal: AbortSignal): Promise<void> {
+  /**
+   * R101 — waits for this account's turn to send (0.4–1.2 s after the previous send) and returns the turn. The gap is
+   * measured between the moments two messages are handed over (`turn.sent()`), not between the ends of two waits: what
+   * a sender still does after its wait (the store write of the send intent, the page's click) used to be taken off the
+   * next gap, and under load two sends came 368 ms apart (weekly audit 16/11, public issue #12).
+   */
+  async paced(id: string, signal: AbortSignal): Promise<SendTurn> {
     const prev = this.gate.get(id) ?? Promise.resolve();
     let release!: () => void;
     const mine = new Promise<void>((r) => (release = r));
     this.gate.set(id, prev.then(() => mine));
+    let open = true;
+    const end = (didSend: boolean) => {
+      if (!open) return;
+      open = false;
+      if (didSend) this.lastSendAt.set(id, Date.now());
+      release();
+    };
     try {
       await prev;
       throwIfAborted(signal);
@@ -221,10 +236,11 @@ export class ExecutionManager {
         const wait = last + this.t.submitGap() - Date.now();
         if (wait > 0) await sleep(wait, signal);
       }
-      this.lastSendAt.set(id, Date.now());
-    } finally {
-      release();
+    } catch (e) {
+      end(false);
+      throw e;
     }
+    return { sent: () => end(true), cancel: () => end(false) };
   }
 
   // ------------------------------------------------------------------ tracking (R94)
