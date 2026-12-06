@@ -342,6 +342,10 @@ describe("AC-DOC-02 the agent skill teaches the safe way and its examples run on
     return c;
   }
 
+  it("has LF line ends on every checkout (Windows hands the files over with CRLF), so the skill is the same bytes wherever it is built", () => {
+    for (const [name, text] of Object.entries(SKILL_SOURCES)) expect(text.includes("\r"), name).toBe(false);
+  });
+
   it("teaches: call by handle, give once with a request id, wait by the task code, never give or run again on its own", () => {
     const body = skillBody();
     expect(SKILL_MD).toMatch(/^---\nname: muse4ai\ndescription: .+\n---\n/);

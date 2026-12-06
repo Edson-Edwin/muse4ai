@@ -14,13 +14,19 @@ import { SKILL_FILES, zipStore } from "./zip";
  */
 export type SkillFile = (typeof SKILL_FILES)[number];
 
+/**
+ * A Windows checkout can hand these files over with CRLF line ends (git's autocrlf). The skill is the same bytes
+ * wherever the app or the website is built, so line ends are settled here, once, for every reader.
+ */
+const lf = (text: string): string => text.replace(/\r\n/g, "\n");
+
 export const SKILL_SOURCES: Record<SkillFile, string> = {
-  "muse4ai/SKILL.md": skillMd,
-  "muse4ai/references/setup.md": setupMd,
-  "muse4ai/references/tools.md": toolsMd,
-  "muse4ai/references/employees.md": employeesMd,
-  "muse4ai/references/workflows.md": workflowsMd,
-  "muse4ai/references/troubleshooting.md": troubleshootingMd,
+  "muse4ai/SKILL.md": lf(skillMd),
+  "muse4ai/references/setup.md": lf(setupMd),
+  "muse4ai/references/tools.md": lf(toolsMd),
+  "muse4ai/references/employees.md": lf(employeesMd),
+  "muse4ai/references/workflows.md": lf(workflowsMd),
+  "muse4ai/references/troubleshooting.md": lf(troubleshootingMd),
 };
 
 /** File name of the downloadable skill (R3-SKILL.5). */
@@ -34,7 +40,7 @@ export function skillZip(): Uint8Array<ArrayBuffer> {
 
 /** SKILL.md without its YAML front matter: the text agents read (R3-SKILL.8). */
 export function skillBody(): string {
-  const src = SKILL_SOURCES["muse4ai/SKILL.md"].replace(/\r\n/g, "\n");
+  const src = SKILL_SOURCES["muse4ai/SKILL.md"];
   const m = /^---\n[\s\S]*?\n---\n+/.exec(src);
   return m ? src.slice(m[0].length) : src;
 }
