@@ -1,5 +1,6 @@
 import { HandshakeError, initiatorHandshake, type Transport } from "./noise";
 import { bytes, concat, decodeFields, fieldBytes, fieldString, fieldVarint, num, ProtoError, str, utf8Decoder, utf8Encoder } from "./proto";
+import { vmConnectFirst, vmDisabled, vmRunning } from "./vmState";
 
 // Muse “hatch” gateway client (Build 2.0 R93–R95). Pure TypeScript: the page bundle runs it inside the account's own
 // hidden page (cookies, proxy and proxy login stay in Chromium); tests run it in Node against a fake responder.
@@ -48,18 +49,7 @@ export const SERVICE = { daemon: 0, sentinel: 1, authd: 3 } as const;
 export type MuseService = (typeof SERVICE)[keyof typeof SERVICE];
 /** Longest wait for a suspended Muse machine to report RUNNING after a wake request. */
 export const VM_WAKE_WAIT_MS = 90_000;
-/** A missing state is treated as running (older responses); this is what a wake waits for. */
-export function vmRunning(state: unknown): boolean {
-  return typeof state !== "string" || state === "" || /^(running|live|ready)$/i.test(state);
-}
-/**
- * Whether to try the socket before any wake: running states, a missing state and UNKNOWN. Muse reported `UNKNOWN`
- * for an account whose machine took the socket at once while a wake-first wait never saw RUNNING and failed after
- * 90 s (Thử B, 17/11); a socket that then fails still gets one wake + retry via `connect()`.
- */
-export function vmConnectFirst(state: unknown): boolean {
-  return vmRunning(state) || (typeof state === "string" && state.toUpperCase() === "UNKNOWN");
-}
+export { vmConnectFirst, vmRunning } from "./vmState";
 export class GatewayError extends Error {
   constructor(
     message: string,
@@ -173,7 +163,7 @@ export class GatewayClient {
     let info = s.info;
     // Muse shows "Muse is disconnected — submit a ticket to reconnect" and reports the account's machine DISABLED;
     // waking never brings it back (VPS-2, 09/11), so fail at once with a signal the account state can carry.
-    if (String(info.vm_state ?? "").toUpperCase() === "DISABLED") throw new GatewayError(MUSE_DISCONNECTED, "connect_failed", { step: "disabled", status: s.status });
+    if (vmDisabled(info.vm_state)) throw new GatewayError(MUSE_DISCONNECTED, "connect_failed", { step: "disabled", status: s.status });
     const endpoint = String(info.endpoint_url ?? info.endpointUrl ?? "");
     if (!endpoint) throw new GatewayError("Muse chưa cấp máy chạy cho phiên này", "connect_failed", { step: "session", status: s.status });
     let vm = String(info.vm_id ?? info.vmId ?? "");

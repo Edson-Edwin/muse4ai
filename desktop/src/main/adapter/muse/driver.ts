@@ -2,6 +2,7 @@ import { attributeMuseExtend, findMuseAcceptedTurn, museHistoryShown, museSnapsh
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { VERIFIED_CAPABILITIES } from "../../../shared/capabilities";
+import { vmConnectFirst, vmDisabled } from "../../../shared/gateway/vmState";
 import { parseTokenAmount, resetLabelToTime } from "../../../shared/quota";
 import type { CapabilityKey, JobKind, Quota } from "../../../shared/types";
 import { AbortedError, AdapterError, type MediaRef, type MuseAdapter, type ObserveHooks, type ObserveResult, type SubmitHooks, type SubmitResult, type SubmitSpec, sleep, throwIfAborted } from "../types";
@@ -231,7 +232,10 @@ export class MuseDriver implements MuseAdapter {
       // Not proven logged out — treat as transient so a healthy account is not disabled.
       throw new AdapterError("PRE_SUBMIT_TRANSIENT", `Muse chưa sẵn sàng (phiên ${info.status}${info.body?.status ? ` · ${String(info.body.status)}` : ""})`);
     }
-    if (info.body.vm_state !== "RUNNING" && info.body.vm_state !== "DISABLED" && typeof info.body.vm_id === "string") {
+    // The machine state is read by the rule the direct channel uses (shared/gateway/vmState): RUNNING/LIVE/READY, a
+    // missing state and UNKNOWN are used as they are, DISABLED is never woken, anything else (SUSPENDED…) gets a wake.
+    const state = info.body.vm_state;
+    if (!vmConnectFirst(state) && !vmDisabled(state) && typeof info.body.vm_id === "string") {
       await this.wake(String(info.body.vm_id), signal);
     }
   }
@@ -250,7 +254,8 @@ export class MuseDriver implements MuseAdapter {
     while (this.now() < until) {
       await this.wait(2000, signal);
       const s = await this.sessionInfo();
-      if (s.body?.vm_state === "RUNNING") return;
+      // Only a real session answer counts; after a wake Muse may keep saying UNKNOWN while the machine already works.
+      if (s.status === 200 && s.body && vmConnectFirst(s.body.vm_state)) return;
     }
     throw new AdapterError("PRE_SUBMIT_TRANSIENT", "Máy ảo Muse chưa khởi động xong");
   }

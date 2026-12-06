@@ -2394,7 +2394,9 @@ export class Coordinator {
       else this.applyGenericFailure(id);
       // The proxy itself is what failed: show it in Settings → Proxy too (one truth for proxy health).
       if (cls === "PROXY_FAILED") this.d.emit("proxy", this.repo.updateProxy(acc.proxyId, { health: "failed", lastError: note }));
-      if (!quiet) this.d.log("warn", "account", "session check failed", { id, cls });
+      // Background checks are logged too (as info), with the redacted reason: three silent failures pause an account,
+      // and a pause nobody can explain cost a release test its accounts (06/12).
+      this.d.log(quiet ? "info" : "warn", "account", "session check failed", { id, cls, quiet, reason: note });
     } finally {
       if (this.leases.get(id) === lease) this.leases.delete(id);
       this.requestSchedule();

@@ -5,6 +5,8 @@ import { AdapterError } from "../src/main/adapter/types";
 // Scripted fake page: answers each in-page script by recognising what it asks for.
 interface Scene {
   session?: { status: number; body: Record<string, unknown> | null };
+  /** Answers to successive session reads (the last one repeats); wins over `session`. */
+  sessions?: { status: number; body: Record<string, unknown> | null }[];
   ready?: boolean;
   login?: boolean;
   send?: "ready" | "disabled" | "no-button";
@@ -32,6 +34,7 @@ function fakePage(scene: Scene) {
   let clicked = 0;
   let opens = 0;
   let stateIdx = 0;
+  let sessionIdx = 0;
   let cur = "https://muse.ai/thread/new";
   const log: string[] = [];
   const page: PageCtl = {
@@ -51,7 +54,14 @@ function fakePage(scene: Scene) {
     },
     eval: async <T,>(code: string): Promise<T> => {
       const r = (v: unknown) => v as T;
-      if (code.includes("/api/session")) return r(scene.session ?? { status: 200, body: { status: "assigned", vm_state: "RUNNING" } });
+      if (code.includes("/api/hatch/vm/wake")) {
+        log.push("wake " + (/vm_id\\?":\\?"([^"\\]+)/.exec(code)?.[1] ?? "?"));
+        return r(null);
+      }
+      if (code.includes("/api/session")) {
+        if (scene.sessions) return r(scene.sessions[Math.min(sessionIdx++, scene.sessions.length - 1)]);
+        return r(scene.session ?? { status: 200, body: { status: "assigned", vm_state: "RUNNING" } });
+      }
       if (code.includes("data-hatch-shell-hydration-state") && code.includes("hasTextarea")) return r({ ready: scene.ready ?? true, login: !!scene.login, loginText: "", hasBody: true, hasTextarea: true });
       if (code.includes("data-muse4ai-send")) return r(scene.send ?? "ready");
       if (code.includes("HTMLTextAreaElement.prototype")) {
@@ -124,6 +134,53 @@ describe("MuseDriver.checkSession", () => {
   });
   it("an unexpected answer without login proof is transient, not a logout", async () => {
     await expect(mk({ session: { status: 200, body: { status: "pending" } } }).d.checkSession()).rejects.toMatchObject({ cls: "PRE_SUBMIT_TRANSIENT" });
+  });
+
+  // Machine state. Live 06/12 (2.1.0-beta.1 on the lab VPS): Muse answered `vm_state: UNKNOWN` for Thử A while its page
+  // showed "Connected"; the check waited for RUNNING, failed three times in a row and the account was paused.
+  const assigned = (vm_state?: string) => ({ status: 200, body: { status: "assigned", vm_id: "vm-123", ...(vm_state === undefined ? {} : { vm_state }) } });
+  const wakes = (log: string[]) => log.filter((l) => l.startsWith("wake "));
+
+  it("UNKNOWN is a working machine: the check passes without a wake", async () => {
+    for (const st of ["UNKNOWN", "unknown"]) {
+      const m = mk({ session: assigned(st) });
+      await expect(m.d.checkSession()).resolves.toBeUndefined();
+      expect(wakes(m.log)).toEqual([]);
+    }
+  });
+  it("RUNNING, LIVE, READY and a missing state pass without a wake", async () => {
+    for (const st of ["RUNNING", "live", "READY", "", undefined]) {
+      const m = mk({ session: assigned(st) });
+      await expect(m.d.checkSession()).resolves.toBeUndefined();
+      expect(wakes(m.log)).toEqual([]);
+    }
+  });
+  it("SUSPENDED is woken once and passes when Muse then says RUNNING", async () => {
+    const m = mk({ sessions: [assigned("SUSPENDED"), assigned("SUSPENDED"), assigned("RUNNING")] });
+    await expect(m.d.checkSession()).resolves.toBeUndefined();
+    expect(wakes(m.log)).toEqual(["wake vm-123"]);
+  });
+  it("SUSPENDED that turns UNKNOWN after the wake passes (the wake worked while the state stayed UNKNOWN, 04/12)", async () => {
+    const m = mk({ sessions: [assigned("SUSPENDED"), assigned("UNKNOWN")] });
+    await expect(m.d.checkSession()).resolves.toBeUndefined();
+    expect(wakes(m.log)).toEqual(["wake vm-123"]);
+  });
+  it("a machine that stays SUSPENDED fails as transient after the bounded wait", async () => {
+    const m = mk({ session: assigned("SUSPENDED") });
+    const t0 = clock;
+    await expect(m.d.checkSession()).rejects.toMatchObject({ cls: "PRE_SUBMIT_TRANSIENT", message: "Máy ảo Muse chưa khởi động xong" });
+    expect(wakes(m.log)).toEqual(["wake vm-123"]);
+    expect(clock - t0).toBeGreaterThanOrEqual(20_000);
+    expect(clock - t0).toBeLessThan(40_000);
+  });
+  it("a failed session read during the wake wait never counts as a running machine", async () => {
+    const m = mk({ sessions: [assigned("SUSPENDED"), { status: 0, body: null }] });
+    await expect(m.d.checkSession()).rejects.toMatchObject({ cls: "PRE_SUBMIT_TRANSIENT" });
+  });
+  it("DISABLED is never woken", async () => {
+    const m = mk({ session: assigned("DISABLED") });
+    await m.d.checkSession().catch(() => undefined);
+    expect(wakes(m.log)).toEqual([]);
   });
 });
 
