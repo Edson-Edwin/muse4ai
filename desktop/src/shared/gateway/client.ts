@@ -73,6 +73,14 @@ export interface WakeTrace {
 }
 /** While Muse answers UNKNOWN during a wake, the socket is tried at most this often. */
 export const VM_WAKE_TRY_GAP_MS = 5_000;
+/** How long a socket may take to open on a machine that is expected to be up. */
+export const SOCKET_OPEN_MS = 30_000;
+/**
+ * The same on a machine Muse reports as UNKNOWN, which is up or asleep: one that is up opens within a second or two,
+ * one that sleeps would use the whole wait for nothing (cold starts 06/12, installed 2.1.0-beta.1: 30 s lost on Thử A
+ * and Thử B before the wake even began).
+ */
+export const VM_UNSURE_SOCKET_MS = 15_000;
 const stateLabel = (v: unknown): string => (typeof v === "string" && v ? v.slice(0, 30) : "(none)");
 
 interface Stream {
@@ -117,6 +125,8 @@ export class GatewayClient {
   closed: { at: number; code: number | null } | null = null;
   errors: string[] = [];
   private handshakeWaiter: ((m: Uint8Array) => void) | null = null;
+  /** When this connect sent a wake along with its first try (state UNKNOWN); null when it did not. */
+  private earlyWakeAt: number | null = null;
 
   constructor(private env: GatewayEnv) {}
 
@@ -126,16 +136,27 @@ export class GatewayClient {
 
   /**
    * Session info → (wake a sleeping machine) → token → notary token → WebSocket → Noise XX. A socket that will not open
-   * is retried once after a wake request. Throws GatewayError(connect_failed).
+   * is retried once after a wake request; so is a handshake that got no answer when the wake was sent along with the
+   * first try (state UNKNOWN), because a machine that is still waking can take the socket and stay silent.
+   * Throws GatewayError(connect_failed).
    */
   async connect(opts: { wake?: boolean } = {}): Promise<{ vmState: string | null; woke: boolean; wake?: WakeTrace }> {
     const allowWake = opts.wake !== false;
+    this.earlyWakeAt = null;
     try {
       return await this.connectOnce(false, allowWake);
     } catch (err) {
-      if (!allowWake || !(err instanceof GatewayError) || err.detail.step !== "socket") throw err;
+      if (!allowWake || !(err instanceof GatewayError)) throw err;
+      const step = err.detail.step;
+      if (step !== "socket" && !(step === "handshake" && this.earlyWakeAt !== null)) throw err;
       return this.connectOnce(true, true);
     }
+  }
+
+  private sendWake(vmId: string, retry: number): Promise<unknown> {
+    return Promise.resolve()
+      .then(() => this.env.fetch("/api/hatch/vm/wake", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ vm_id: vmId, retry_count: retry }) }))
+      .catch(() => null);
   }
 
   private async readSession(): Promise<{ info: Record<string, unknown>; status: number }> {
@@ -151,12 +172,13 @@ export class GatewayClient {
    * machine that is already up again (cold starts on Thử A and Thử B, 06/12: the wait never saw RUNNING, failed after
    * 90 s and the very next attempt connected at once) — so on UNKNOWN the socket is tried, at most every
    * VM_WAKE_TRY_GAP_MS; a socket or handshake that fails there only means "not up yet" and the wait goes on.
-   * Returns true when it opened the connection itself.
+   * A wake that this connect already sent along with its first try counts as the first one: the next goes out 10 s
+   * after it, numbered on. Returns true when it opened the connection itself.
    */
   private async wakeAndWait(vmId: string, info: Record<string, unknown>, endpoint: string, trace: WakeTrace): Promise<{ info: Record<string, unknown>; opened: boolean }> {
     const t0 = this.env.now();
-    let retry = 0;
-    let lastWake = -Infinity;
+    let retry = this.earlyWakeAt === null ? 0 : 1;
+    let lastWake = this.earlyWakeAt ?? -Infinity;
     let lastTry = -Infinity;
     const done = (i: Record<string, unknown>, opened: boolean) => {
       trace.ms = this.env.now() - t0;
@@ -165,7 +187,7 @@ export class GatewayClient {
     while (this.env.now() - t0 < VM_WAKE_WAIT_MS) {
       if (this.env.now() - lastWake >= 10_000) {
         lastWake = this.env.now();
-        await this.env.fetch("/api/hatch/vm/wake", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ vm_id: vmId, retry_count: retry++ }) }).catch(() => null);
+        await this.sendWake(vmId, retry++);
       }
       await new Promise<void>((res) => this.env.setTimeout(res, 2_000));
       const s = await this.readSession();
@@ -224,12 +246,20 @@ export class GatewayClient {
       if (!w.opened) await this.open(info, endpoint, vm);
       return { vmState: vmState(info), woke: true, wake };
     }
-    await this.open(info, endpoint, vm);
+    // UNKNOWN is what Muse answers for a machine that is up — and for one that is asleep. The wake goes along without
+    // being waited for: a machine that is up is not slowed, one that sleeps starts waking now instead of after a
+    // socket that could never open. The background watch (allowWake false) wakes nothing.
+    const unsure = allowWake && !!vm && !vmRunning(info.vm_state);
+    if (unsure) {
+      this.earlyWakeAt = this.env.now();
+      void this.sendWake(vm, 0);
+    }
+    await this.open(info, endpoint, vm, unsure ? VM_UNSURE_SOCKET_MS : SOCKET_OPEN_MS);
     return { vmState: vmState(info), woke: false };
   }
 
   /** Token → notary token → WebSocket → Noise XX for a machine that is expected to be up. */
-  private async open(info: Record<string, unknown>, endpoint: string, vm: string): Promise<void> {
+  private async open(info: Record<string, unknown>, endpoint: string, vm: string, socketMs = SOCKET_OPEN_MS): Promise<void> {
     void info;
     const H = { "content-type": "application/json", "x-app-id": APP_ID };
     const tr = await this.env.fetch("/api/hatch/token", { method: "POST", headers: H, body: JSON.stringify({ vmAddress: endpoint, vmName: vm }) }).catch(() => null);
@@ -253,7 +283,7 @@ export class GatewayClient {
     ws.binaryType = "arraybuffer";
     this.ws = ws;
     await new Promise<void>((res, rej) => {
-      const t = this.env.setTimeout(() => rej(new GatewayError("Hết thời gian mở kết nối", "connect_failed", { step: "socket" })), 30_000);
+      const t = this.env.setTimeout(() => rej(new GatewayError("Hết thời gian mở kết nối", "connect_failed", { step: "socket" })), socketMs);
       ws.onopen = () => {
         this.env.clearTimeout(t);
         res();

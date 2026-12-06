@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { GatewayClient, MAX_FRAME_PAYLOAD, vmConnectFirst, type GatewayEnv, type SocketLike } from "../src/shared/gateway/client";
+import { GatewayClient, MAX_FRAME_PAYLOAD, SOCKET_OPEN_MS, VM_UNSURE_SOCKET_MS, vmConnectFirst, type GatewayEnv, type SocketLike } from "../src/shared/gateway/client";
 import { normaliseEvent, normaliseHistory, turnLooksDone, workspacePath } from "../src/shared/gateway/events";
 import { responderHandshake, type Transport } from "../src/shared/gateway/noise";
 import { bytes, concat, decodeFields, fieldBytes, fieldString, fieldVarint, num, str } from "../src/shared/gateway/proto";
@@ -12,11 +12,14 @@ import { ExecutionManager } from "../src/main/execution";
 
 type Handler = (req: { method: string; path: string; body: unknown }, reply: (frames: { status?: number; headers?: [string, string][]; data?: Uint8Array; end?: boolean }[]) => void) => void;
 
-function fakeGateway(opts: { handler: Handler; challenge?: boolean; tokenStatus?: number; vmStates?: string[]; calls?: { url: string; body?: string }[]; socketFails?: number }) {
+function fakeGateway(opts: { handler: Handler; challenge?: boolean; tokenStatus?: number; vmStates?: string[]; calls?: { url: string; body?: string }[]; socketFails?: number; socketHangs?: number; socketSilent?: number; wakeNeverAnswers?: boolean }) {
   let server!: { onClient: (m: Uint8Array) => void };
   const states = opts.vmStates ? [...opts.vmStates] : null;
   /** The first `socketFails` sockets end in an error instead of opening: the machine behind them is not up yet. */
   let socketFails = opts.socketFails ?? 0;
+  /** The first `socketHangs` sockets neither open nor fail; the first `socketSilent` open and never answer the handshake. */
+  let socketHangs = opts.socketHangs ?? 0;
+  let socketSilent = opts.socketSilent ?? 0;
   const env: GatewayEnv = {
     fetch: async (url, init) => {
       opts.calls?.push({ url, body: init?.body });
@@ -24,7 +27,7 @@ function fakeGateway(opts: { handler: Handler; challenge?: boolean; tokenStatus?
         const vm_state = states ? (states.length > 1 ? states.shift()! : states[0]) : "live";
         return { ok: true, status: 200, json: async () => ({ endpoint_url: "https://vm-123.metaaivm.com", vm_id: "vm-123", vm_state }) };
       }
-      if (url === "/api/hatch/vm/wake") return { ok: true, status: 200, json: async () => ({}) };
+      if (url === "/api/hatch/vm/wake") return opts.wakeNeverAnswers ? new Promise<never>(() => undefined) : { ok: true, status: 200, json: async () => ({}) };
       if (url.startsWith("/api/hatch/token")) return { ok: (opts.tokenStatus ?? 200) === 200, status: opts.tokenStatus ?? 200, json: async () => ({ token: "SECRET-TOKEN" }) };
       return { ok: false, status: 404, json: async () => ({}) };
     },
@@ -36,6 +39,15 @@ function fakeGateway(opts: { handler: Handler; challenge?: boolean; tokenStatus?
         const dead: SocketLike = { binaryType: "", readyState: 3, send: () => undefined, close: () => undefined, onopen: null, onerror: null, onclose: null, onmessage: null };
         setTimeout(() => dead.onerror?.(), 0);
         return dead;
+      }
+      if (socketHangs > 0 || socketSilent > 0) {
+        const quiet: SocketLike = { binaryType: "", readyState: 1, send: () => undefined, close: () => void (quiet.readyState = 3), onopen: null, onerror: null, onclose: null, onmessage: null };
+        if (socketHangs > 0) socketHangs--;
+        else {
+          socketSilent--;
+          setTimeout(() => quiet.onopen?.(), 0);
+        }
+        return quiet;
       }
       const sock: SocketLike = {
         binaryType: "",
@@ -492,12 +504,64 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
       expect(await c.connect()).toMatchObject({ woke: false });
       expect(calls.some((x) => x.url === "/api/hatch/vm/wake")).toBe(false);
     });
-    it("UNKNOWN (live 17/11 and 04/12: the socket opens at once, a wake-first wait failed after 90 s) connects without a wake", async () => {
+    it("UNKNOWN (live 17/11 and 04/12: the socket opens at once, a wake-first wait failed after 90 s) connects without waiting for a wake — one is sent along, and its answer is never awaited", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["UNKNOWN"], calls, wakeNeverAnswers: true })));
+      expect(await c.connect()).toEqual({ vmState: "UNKNOWN", woke: false });
+      expect(c.isOpen()).toBe(true);
+      expect(calls.filter((x) => x.url === "/api/hatch/vm/wake").map((x) => JSON.parse(x.body!))).toEqual([{ vm_id: "vm-123", retry_count: 0 }]);
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(1);
+    });
+    it("the background watch (wake: false) on UNKNOWN connects and wakes nothing", async () => {
       const calls: { url: string; body?: string }[] = [];
       const c = new GatewayClient(fastClock(fakeGateway({ handler: () => undefined, vmStates: ["UNKNOWN"], calls })));
-      expect(await c.connect()).toMatchObject({ vmState: "UNKNOWN", woke: false });
-      expect(c.isOpen()).toBe(true);
+      expect(await c.connect({ wake: false })).toEqual({ vmState: "UNKNOWN", woke: false });
       expect(calls.some((x) => x.url === "/api/hatch/vm/wake")).toBe(false);
+    });
+    // Long waits (a socket or a handshake that gets no answer) pass in 40 ms and move the virtual clock by their
+    // length; a socket that does answer has cleared its wait long before that.
+    const longClock = (env: GatewayEnv, seen: number[]) => {
+      let t = 0;
+      env.now = () => t;
+      env.setTimeout = (fn, ms) => {
+        seen.push(ms);
+        if (ms === 2_000) return (t += ms), setTimeout(fn, 0);
+        if (ms >= 10_000) return setTimeout(() => ((t += ms), fn()), 40);
+        return setTimeout(fn, ms);
+      };
+      return env;
+    };
+    it("cold start 06/12 (Thử A 103 s, Thử B 66 s): UNKNOWN for a machine that is asleep — the wake goes out before the first socket, which gets 15 s instead of 30; then the next wake at once and the socket opens", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const seen: number[] = [];
+      const c = new GatewayClient(longClock(fakeGateway({ handler: () => undefined, vmStates: ["UNKNOWN"], socketHangs: 1, calls }), seen));
+      const r = await c.connect();
+      expect(r).toEqual({ vmState: "UNKNOWN", woke: true, wake: { states: ["UNKNOWN"], ms: 2_000, tries: 1 } });
+      expect(c.isOpen()).toBe(true);
+      const order = calls.map((x) => x.url.split("?")[0]);
+      expect(order.indexOf("/api/hatch/vm/wake")).toBeLessThan(order.indexOf("socket"));
+      expect(seen[0]).toBe(VM_UNSURE_SOCKET_MS);
+      expect(VM_UNSURE_SOCKET_MS).toBe(15_000);
+      // 15 s after the wake that went along, the wait sends the next one (numbered on) without a pause.
+      expect(calls.filter((x) => x.url === "/api/hatch/vm/wake").map((x) => JSON.parse(x.body!).retry_count)).toEqual([0, 1]);
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(2);
+    });
+    it("a machine that is still waking may take the socket and stay silent: after the wake that went along, a handshake without an answer goes on to the wake wait instead of failing the connect", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(longClock(fakeGateway({ handler: () => undefined, vmStates: ["UNKNOWN"], socketSilent: 1, calls }), []));
+      const r = await c.connect();
+      expect(r).toMatchObject({ vmState: "UNKNOWN", woke: true, wake: { states: ["UNKNOWN"], tries: 1 } });
+      expect(c.isOpen()).toBe(true);
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(2);
+    });
+    it("a running machine keeps the full 30 s for its socket, and a handshake that fails there is still an error (no wake was sent)", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const seen: number[] = [];
+      const c = new GatewayClient(longClock(fakeGateway({ handler: () => undefined, vmStates: ["RUNNING"], socketSilent: 1, calls }), seen));
+      await expect(c.connect()).rejects.toMatchObject({ reason: "connect_failed", detail: { step: "handshake" } });
+      expect(seen[0]).toBe(SOCKET_OPEN_MS);
+      expect(calls.some((x) => x.url === "/api/hatch/vm/wake")).toBe(false);
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(1);
     });
     it("vmConnectFirst: running states, a missing state and UNKNOWN only", () => {
       for (const s of [undefined, "", "RUNNING", "live", "ready", "UNKNOWN", "unknown"]) expect(vmConnectFirst(s)).toBe(true);
