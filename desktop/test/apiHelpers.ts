@@ -78,13 +78,27 @@ export function rawRequest(port: number, method: string, p: string, o: ReqOpts =
   });
 }
 
-export async function makeApi(h: Harness, opts: { enabled?: boolean; access?: ApiAccess; keys?: boolean; failDelayMs?: number; deps?: Partial<ApiControllerDeps>; beforeInit?: () => void } = {}): Promise<ApiRig> {
+export async function makeApi(
+  h: Harness,
+  opts: {
+    enabled?: boolean;
+    access?: ApiAccess;
+    keys?: boolean;
+    failDelayMs?: number;
+    deps?: Partial<ApiControllerDeps>;
+    beforeInit?: () => void;
+    /** Build 4.1 — stands in for the operating system's trash (default: accepts every file). */
+    trashItem?: (file: string) => Promise<void>;
+    /** Build 4.1 — what Services tells the app's windows (`asset` events of the Library). */
+    onServiceEvent?: (type: string, payload: unknown) => void;
+  } = {},
+): Promise<ApiRig> {
   const services = new Services({
     repo: h.repo,
     coord: h.coord,
     media: h.media,
-    os: { trashItem: async () => undefined, showItemInFolder: () => undefined, openPath: async () => "", copyFileToClipboard: () => undefined },
-    emit: () => undefined,
+    os: { trashItem: opts.trashItem ?? (async () => undefined), showItemInFolder: () => undefined, openPath: async () => "", copyFileToClipboard: () => undefined },
+    emit: (type, payload) => opts.onServiceEvent?.(type, payload),
     logFiles: () => [],
     appInfo: () => ({}),
     now: () => h.clock.t,

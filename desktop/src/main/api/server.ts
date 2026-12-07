@@ -96,6 +96,8 @@ const ROUTES: Route[] = [
   { template: "/v1/jobs/{id}", methods: ["GET"], auth: "key", match: /^\/v1\/jobs\/([^/]+)$/ },
   { template: "/v1/jobs/{id}/cancel", methods: ["POST"], auth: "key", match: /^\/v1\/jobs\/([^/]+)\/cancel$/ },
   { template: "/v1/references", methods: ["POST"], auth: "key", match: /^\/v1\/references$/ },
+  // Build 4.1 AC-CLN-01 — an agent moves one of its own outputs to the OS trash.
+  { template: "/v1/assets/{id}", methods: ["DELETE"], auth: "key", match: /^\/v1\/assets\/([^/]+)$/ },
   { template: "/v1/assets/{id}/content", methods: ["GET", "HEAD"], auth: "key-or-signature", match: /^\/v1\/assets\/([^/]+)\/content$/ },
   { template: "/v1/assets/{id}/extend", methods: ["POST"], auth: "key", match: /^\/v1\/assets\/([^/]+)\/extend$/ },
   { template: "/v1/conversations/{id}", methods: ["GET"], auth: "key", match: /^\/v1\/conversations\/([^/]+)$/ },
@@ -389,6 +391,10 @@ export class ApiServer {
         const out = await this.d.service.uploadReference(key!, bytes, fileName);
         return this.json(res, 201, out);
       }
+      case "/v1/assets/{id}":
+        this.take(key!, "read");
+        await this.drain(req, API_JSON_MAX_BYTES);
+        return this.json(res, 200, await this.d.service.trashOutput(key!, id));
       case "/v1/assets/{id}/content": {
         let asset;
         if (key) {

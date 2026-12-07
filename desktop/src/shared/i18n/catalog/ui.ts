@@ -848,8 +848,8 @@ export default {
   "Đặt theo agent dùng khoá, ví dụ “Agent n8n”.": "Name it after the agent using it, for example “Agent n8n”.",
   "Tối đa {API_KEY_NAME_MAX} ký tự": "Up to {API_KEY_NAME_MAX} {API_KEY_NAME_MAX|character|characters}",
   "Quyền của khoá": "Key scopes",
-  "Gửi lượt, huỷ lượt, xem và tải kết quả của chính khoá này; giao việc cho nhân viên và xem việc mình giao.":
-    "Submit and cancel jobs, view and download results belonging to this key; give employees tasks and see the tasks this key gave.",
+  "Gửi lượt, huỷ lượt, xem, tải và bỏ vào Thùng rác kết quả của chính khoá này; giao việc cho nhân viên và xem việc mình giao.":
+    "Submit and cancel jobs; view, download and move to the trash the results belonging to this key; give employees tasks and see the tasks this key gave.",
   "Mọi quyền của “Tạo và huỷ”, cộng thêm: tạo, sửa, xoá nhân viên; đọc và sửa bộ nhớ của họ; đổi tài khoản; xuất, nhập ZIP; xem việc của mọi khoá. Chỉ trao cho agent bạn tin như chính mình.":
     "Everything “Create and cancel” allows, plus: create, edit and delete employees; read and edit their memory; change their account; export and import ZIP; see every key's tasks. Give it only to an agent you trust as you trust yourself.",
   "Chỉ xem tình trạng máy: số tài khoản sẵn sàng, kiểu tạo đang bật. Không gửi được lượt và không thấy lượt của khoá khác — hợp cho bảng theo dõi hoặc bước kiểm tra trước khi gửi.": "View machine status only: ready account count and enabled generation modes. Cannot submit jobs or see jobs from other keys — suitable for dashboards or pre-submission checks.",

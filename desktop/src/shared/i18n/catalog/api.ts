@@ -77,6 +77,10 @@ export default {
   "Không tìm thấy tác phẩm này trong các lượt của khoá": "Could not find this item in this key's jobs",
   "Tác phẩm này đã bị xoá hoặc di chuyển trên máy": "This item has been deleted or moved on this computer",
   "Không có lượt này trong các lượt của khoá": "Job not found in this key's jobs",
+  // Build 4.1 — DELETE /v1/assets/{id} and muse_delete_output
+  "Lượt tạo ra tệp này chưa kết thúc — chờ lượt xong (hoặc huỷ lượt) rồi mới bỏ tệp": "The job that made this file has not finished — wait for it to finish (or cancel it) before discarding the file",
+  "Tệp này thuộc một chuỗi kéo dài chưa dừng — chờ chuỗi dừng (hoặc huỷ chuỗi) rồi mới bỏ tệp": "This file belongs to an extend chain that has not stopped — wait for the chain to stop (or cancel it) before discarding the file",
+  "Máy không chuyển được tệp vào Thùng rác — tệp có thể đang mở ở chương trình khác; đóng nó rồi gọi lại": "The PC could not move the file to the trash — it may be open in another program; close it and call again",
   "Tối đa {API_WAITS_PER_KEY} lần chờ đồng thời mỗi khoá — gọi lại sau": "Maximum {API_WAITS_PER_KEY} concurrent {API_WAITS_PER_KEY|wait|waits} per key — try again later",
   "`cursor` không hợp lệ — dùng đúng `next_cursor` của trang trước": "Invalid `cursor` — use the exact `next_cursor` from the previous page",
   "sai định dạng": "invalid format",
@@ -235,7 +239,7 @@ export default {
   "K\u1ebft n\u1ed1i n\u00e0y im l\u1eb7ng qu\u00e1 l\u00e2u \u2014 h\u00e3y k\u1ebft n\u1ed1i l\u1ea1i": "This connection went quiet for too long \u2014 connect again",
   "Refresh token n\u00e0y \u0111\u00e3 d\u00f9ng hai l\u1ea7n \u2014 k\u1ebft n\u1ed1i b\u1ecb \u0111\u00f3ng \u0111\u1ec3 b\u1ea3o m\u1eadt, h\u00e3y k\u1ebft n\u1ed1i l\u1ea1i": "This refresh token was used twice \u2014 the connection was closed for safety, connect again",
   "Xem th\u01b0 vi\u1ec7n, h\u00e0ng ch\u1edd v\u00e0 tr\u1ea1ng th\u00e1i t\u00e0i kho\u1ea3n": "View the library, the queue and account status",
-  "T\u1ea1o \u1ea3nh, video, tr\u1ea3 l\u1eddi v\u00e0 k\u00e9o d\u00e0i video": "Create images, videos, answers and video extensions",
+  "Tạo ảnh, video, trả lời, kéo dài video và bỏ kết quả của chính nó vào Thùng rác": "Create images, videos, answers and video extensions, and move its own results to the trash",
   "\u1ee8ng d\u1ee5ng agent": "Agent app",
   // main/api/oauth/http.ts — the page an approval ends on (Build 4.0 AC-OAU-01)
   "Đã kết nối {client}": "{client} is connected",

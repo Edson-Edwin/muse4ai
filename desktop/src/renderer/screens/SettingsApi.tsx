@@ -25,7 +25,7 @@ const ACCESS_OPTIONS: { value: ApiAccess; label: string }[] = [
 
 const SCOPE_LABEL = API_SCOPE_LABEL;
 const SCOPE_HINT: Record<ApiScope, string> = {
-  generate: "Gửi lượt, huỷ lượt, xem và tải kết quả của chính khoá này; giao việc cho nhân viên và xem việc mình giao.",
+  generate: "Gửi lượt, huỷ lượt, xem, tải và bỏ vào Thùng rác kết quả của chính khoá này; giao việc cho nhân viên và xem việc mình giao.",
   read: "Chỉ xem tình trạng máy: số tài khoản sẵn sàng, kiểu tạo đang bật. Không gửi được lượt và không thấy lượt của khoá khác — hợp cho bảng theo dõi hoặc bước kiểm tra trước khi gửi.",
   staff: "Mọi quyền của “Tạo và huỷ”, cộng thêm: tạo, sửa, xoá nhân viên; đọc và sửa bộ nhớ của họ; đổi tài khoản; xuất, nhập ZIP; xem việc của mọi khoá. Chỉ trao cho agent bạn tin như chính mình.",
 };

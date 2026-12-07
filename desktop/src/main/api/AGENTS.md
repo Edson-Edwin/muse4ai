@@ -9,6 +9,7 @@
 - The app's own health probes carry a random per-run in-memory token, and only `/v1/health` with that token is left out of the request log.
 - A busy or reserved API port is reported with a suggested free port and changed only by the user, because agents keep the configured URL.
 - Every result the stateless MCP revision lets a client cache (discover, tool and resource lists, resource reads) carries `ttlMs` and `cacheScope` from `shared/api/mcpProtocol.ts`, and anything that depends on the caller's scope is `private`; the legacy revisions get no such fields, because 2.x clients drop a server whose list lacks the hints (public issue #10) and a shared cache must never serve one key's tool list to another.
+- An agent discards a file only through `ApiService.trashOutput` (REST `DELETE /v1/assets/{id}` and the MCP tool call the same method), which hands the move to the Library's own `Services.trash`; the method checks that the job is the caller's own and ended and that no open extend chain grows from the file or holds it, because a second delete path would skip the OS trash and a chain's next step refuses a source that sits in the trash.
 
 ## Employees and tasks (Build 4.0)
 - Every employee/task operation is one method of `StaffApi` (`staff.ts`), called by both the REST route and the MCP tool with the caller's `KeyCtx`; the method itself checks the permission and whose task it is, because a rule kept in a route or a tool is missed by the other transport.

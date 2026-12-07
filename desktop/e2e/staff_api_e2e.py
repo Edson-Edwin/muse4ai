@@ -18,10 +18,12 @@ what ended up in an account's home folder.
   AC-TSK-03/04 (phase `accounts`)   a task whose account is paused, changed or removed from the app: it waits, says so
              in its log, never runs on another account, and goes on once the employee has an account again
   AC-DOC-02  the agent skill's examples (MCP and REST) and the guide's REST examples, sent as written
+  AC-CLN-10  (Build 4.1, phase `cleanup`) an agent moves one of its own outputs to the trash over REST and MCP: who may,
+             who may not, the OS refusing, the repeat, what the job and the download say afterwards, the request log
 
 Run from desktop/ after `npm run build`:  python3 e2e/staff_api_e2e.py
 Needs xvfb-run, Python Playwright (with its Chromium) and Node.js. Work files go to $WORK (default
-/tmp/e2e-staff-api/run). PHASES picks what runs (default docs-mcp,docs-rest,docs-guide,main,accounts). Exit code 1 when a
+/tmp/e2e-staff-api/run). PHASES picks what runs (default docs-mcp,docs-rest,docs-guide,main,accounts,cleanup). Exit code 1 when a
 check fails. API keys of the throw-away app are never printed.
 """
 import asyncio
@@ -278,8 +280,9 @@ def base_env():
     return env
 
 
-def app_env(data):
-    return dict(base_env(), MUSE4AI_TEST="1", MUSE4AI_DATA=str(data), MUSE4AI_TEST_SAVE_DIR=str(WORK / "save"), ELECTRON_DISABLE_SECURITY_WARNINGS="1")
+def app_env(data, trash):
+    # MUSE4AI_TEST_TRASH_DIR: the build machine has no desktop trash; this folder stands in for it (absent = the OS refuses).
+    return dict(base_env(), MUSE4AI_TEST="1", MUSE4AI_DATA=str(data), MUSE4AI_TEST_SAVE_DIR=str(WORK / "save"), MUSE4AI_TEST_TRASH_DIR=str(trash), ELECTRON_DISABLE_SECURITY_WARNINGS="1")
 
 
 class App:
@@ -345,14 +348,16 @@ class App:
 
 async def with_app(name, aliases, body):
     """Starts the app on its own data folder, runs `body(app)`, and always ends the app again."""
-    data = WORK / f"data-{name}"
+    data, trash = WORK / f"data-{name}", WORK / f"trash-{name}"
     shutil.rmtree(data, ignore_errors=True)
-    proc = launch(app_env(data), WORK / f"app-{name}.log")
+    shutil.rmtree(trash, ignore_errors=True)
+    proc = launch(app_env(data, trash), WORK / f"app-{name}.log")
     try:
         async with async_playwright() as p:
             browser, page = await connect(p)
             app = App(name, aliases)
             app.pw = p
+            app.trash = trash
             try:
                 await app.start(page)
                 await body(app)
@@ -1406,6 +1411,125 @@ async def accounts_phase(app, F):
     check("end [accounts]: no task is left hanging, the app is still up with its two remaining accounts, and its own log holds no crash or unhandled error", not left and len(snap.get("accounts", [])) == 2 and not bad, f"{left} / {bad[:5]}")
 
 
+# ------------------------------------------------------------------------------------------------ an agent discards its own output
+# Build 4.1 AC-CLN-10 (and, on the way, 01–08 as the real app answers them): DELETE /v1/assets/{id} and muse_delete_output.
+MCP_HEADERS = {"accept": "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18"}
+
+
+def mcp(app, key, method, params=None):
+    """One JSON-RPC call to the app's MCP endpoint, as a plain HTTP client sends it → the `result` (or {"error": …})."""
+    body = {"jsonrpc": "2.0", "id": secrets.randbelow(10**6) + 1, "method": method}
+    if params is not None:
+        body["params"] = params
+    r = call("POST", app.url + "/mcp", key, body, headers=MCP_HEADERS)
+    msg = r.json
+    if msg is None:  # an event stream: the answer is the last `data:` line
+        lines = [x[5:].strip() for x in r.body.decode("utf-8", "replace").splitlines() if x.startswith("data:")]
+        msg = json.loads(lines[-1]) if lines else {}
+    return msg.get("result") if "result" in msg else {"error": msg.get("error"), "http": r.status}
+
+
+async def image_job(app, key, prompt):
+    """One image job the way an agent makes it → (the 202 answer, the job id, the job once it has ended)."""
+    made = await acall("POST", app.url + "/v1/jobs", key, {"kind": "image", "prompt": prompt})
+    job = made.get("jobs", 0, "id")
+
+    async def ended():
+        r = await acall("GET", f"{app.url}/v1/jobs/{job}", key)
+        return r if r.get("status") in ("succeeded", "failed", "cancelled") else None
+    return made, job, (await wait_until(ended, 120, 0.5) if job else None)
+
+
+def same_problem(a, b):
+    """Two refusals that tell the caller the same thing (only the request id may differ)."""
+    strip = lambda r: {k: v for k, v in (r.json or {}).items() if k != "request_id"}  # noqa: E731
+    return a.status == b.status and strip(a) == strip(b) and bool(strip(a))
+
+
+async def cleanup_phase(app, F):
+    tag = "CLN-10"
+    U, gen, view, boss = app.url, app.keys["generate"], app.keys["read"], app.keys["staff"]
+    other = (await invoke(app.page, "api.createKey", {"name": "E2E other agent", "scope": "generate"}))["token"]
+    SECRETS.append(other)
+    nobody = "00000000-0000-4000-8000-000000000000"
+
+    made, job, done = await image_job(app, gen, "Một tách cà phê trên bàn gỗ, ánh sáng buổi sáng")
+    out = (done.get("outputs", default=[]) if done else []) or []
+    asset = out[0].get("asset_id") if out else None
+    check(f"{tag}: an agent's image job is accepted (202) and ends succeeded with one output it can download", made.status == 202 and bool(done) and done.get("status") == "succeeded" and len(out) == 1 and out[0].get("available") is True and bool(out[0].get("download_url")), f"{made} → {done}")
+    if not asset:
+        return
+    content = await acall("GET", f"{U}/v1/assets/{asset}/content", gen)
+    digest = hashlib.sha256(content.body).hexdigest()
+    row = await invoke(app.page, "library.get", {"assetId": asset})
+    file = Path(row["path"]) if row else None
+    check(f"{tag}: the file downloads (200) and the Library holds it on disk, not discarded", content.status == 200 and len(content.body) > 50 and bool(row) and row.get("trashedAt") is None and file.is_file(), f"{content.status}, {len(content.body)} bytes, row={bool(row)}")
+
+    # Who may not: a view-only key, another agent, and nobody for an id that does not exist.
+    refused = await acall("DELETE", f"{U}/v1/assets/{asset}", view)
+    check(f"{tag}: a “View status” key is refused — 403 insufficient_scope", problem(refused, 403, "insufficient_scope"), refused)
+    theirs = await acall("DELETE", f"{U}/v1/assets/{asset}", other)
+    none = await acall("DELETE", f"{U}/v1/assets/{nobody}", other)
+    check(f"{tag}: another agent's key gets 404 not_found, word for word what an id that does not exist gets", problem(theirs, 404, "not_found") and same_problem(theirs, none), f"{theirs} / {none}")
+    anon = await acall("DELETE", f"{U}/v1/assets/{asset}")
+    check(f"{tag}: without a key the call is refused (401)", anon.status == 401, anon)
+    row = await invoke(app.page, "library.get", {"assetId": asset})
+    check(f"{tag}: after the three refusals nothing changed — the file is where it was and still downloads", row.get("trashedAt") is None and file.is_file() and not app.trash.exists() and (await acall("HEAD", f"{U}/v1/assets/{asset}/content", gen)).status == 200)
+
+    # The operating system refuses (here: the stand-in trash folder is absent) → 409, nothing marked, try again later.
+    busy = await acall("DELETE", f"{U}/v1/assets/{asset}", gen)
+    row = await invoke(app.page, "library.get", {"assetId": asset})
+    check(f"{tag}: when the machine cannot move the file to its trash the agent is told 409 asset_in_use and nothing is marked", problem(busy, 409, "asset_in_use") and row.get("trashedAt") is None and file.is_file() and (await acall("HEAD", f"{U}/v1/assets/{asset}/content", gen)).status == 200, busy)
+
+    app.trash.mkdir(parents=True)
+    gone = await acall("DELETE", f"{U}/v1/assets/{asset}", gen)
+    check(f"{tag}: DELETE /v1/assets/{{id}} by the key that made it answers 200 — trashed, not already", gone.status == 200 and gone.json == {"asset_id": asset, "job_id": job, "trashed": True, "already_trashed": False}, gone)
+    binned = sorted(app.trash.iterdir())
+    row = await invoke(app.page, "library.get", {"assetId": asset})
+    check(f"{tag}: the file left the Library folder and lies in the trash, byte for byte the one that was downloaded — it can be taken back", not file.exists() and len(binned) == 1 and hashlib.sha256(binned[0].read_bytes()).hexdigest() == digest and bool(row.get("trashedAt")), f"in trash: {[b.name for b in binned]}, trashedAt={row.get('trashedAt')}")
+    listed = (await invoke(app.page, "library.query", {})) or {}
+    shown = [a.get("id") for a in (listed.get("items") or listed.get("rows") or [])]
+    check(f"{tag}: the app's Library no longer lists it", asset not in shown, shown)
+
+    after = await acall("GET", f"{U}/v1/assets/{asset}/content", gen)
+    again_job = await acall("GET", f"{U}/v1/jobs/{job}", gen)
+    o = again_job.get("outputs", 0, default={}) or {}
+    jobs = [j.get("id") for j in (await acall("GET", U + "/v1/jobs", gen)).get("jobs", default=[]) or []]
+    check(f"{tag}: downloading it now answers 410 asset_gone; the job is still there, succeeded, its output marked unavailable with no link", problem(after, 410, "asset_gone") and again_job.get("status") == "succeeded" and o.get("asset_id") == asset and o.get("available") is False and o.get("download_url") is None and job in jobs, f"{after} / {again_job}")
+
+    twice = await acall("DELETE", f"{U}/v1/assets/{asset}", gen)
+    check(f"{tag}: the same call again answers 200 already_trashed: true and nothing more goes to the trash", twice.status == 200 and twice.json == {"asset_id": asset, "job_id": job, "trashed": True, "already_trashed": True} and len(list(app.trash.iterdir())) == 1, twice)
+    still = await acall("DELETE", f"{U}/v1/assets/{asset}", other)
+    check(f"{tag}: the other agent still gets 404 — it never learns the file existed or was discarded", problem(still, 404, "not_found") and same_problem(still, none), still)
+
+    # The same over MCP (AC-CLN-08), with a second output.
+    tools = {s: {t.get("name"): t for t in ((await asyncio.to_thread(mcp, app, k, "tools/list")) or {}).get("tools", [])} for s, k in (("generate", gen), ("read", view), ("staff", boss))}
+    hints = (tools["generate"].get("muse_delete_output") or {}).get("annotations") or {}
+    check(f"{tag} MCP: muse_delete_output is listed for “Create and cancel” and “Manage employees”, not for “View status”, and says it is destructive and safe to repeat", "muse_delete_output" in tools["generate"] and "muse_delete_output" in tools["staff"] and "muse_delete_output" not in tools["read"] and len(tools["read"]) > 0 and hints.get("destructiveHint") is True and hints.get("idempotentHint") is True and hints.get("readOnlyHint") is False, f"{ {s: len(t) for s, t in tools.items()} } {hints}")
+    made2, job2, done2 = await image_job(app, gen, "Một chiếc lá vàng trên mặt hồ")
+    asset2 = done2.get("outputs", 0, "asset_id") if done2 else None
+    check(f"{tag} MCP: a second image job ends succeeded with one output", made2.status == 202 and bool(asset2) and asset2 != asset, f"{made2} → {done2}")
+    if asset2:
+        no = await asyncio.to_thread(mcp, app, view, "tools/call", {"name": "muse_delete_output", "arguments": {"asset_id": asset2}})
+        hidden = await asyncio.to_thread(mcp, app, other, "tools/call", {"name": "muse_delete_output", "arguments": {"asset_id": asset2}})
+        code = lambda r: ((r or {}).get("structuredContent") or {}).get("error", {}).get("code")  # noqa: E731
+        check(f"{tag} MCP: a “View status” app is told insufficient_scope and another agent not_found; the file stays", (no or {}).get("isError") is True and code(no) == "insufficient_scope" and (hidden or {}).get("isError") is True and code(hidden) == "not_found" and (await acall("HEAD", f"{U}/v1/assets/{asset2}/content", gen)).status == 200 and len(list(app.trash.iterdir())) == 1, f"{no} / {hidden}")
+        first = await asyncio.to_thread(mcp, app, gen, "tools/call", {"name": "muse_delete_output", "arguments": {"asset_id": asset2}})
+        repeat = await asyncio.to_thread(mcp, app, gen, "tools/call", {"name": "muse_delete_output", "arguments": {"asset_id": asset2}})
+        want = {"asset_id": asset2, "job_id": job2, "trashed": True}
+        check(f"{tag} MCP: the agent that made it discards it — structured result trashed, then already_trashed; exactly one more file in the trash; the download answers 410", (first or {}).get("isError") is False and first.get("structuredContent") == dict(want, already_trashed=False) and (repeat or {}).get("isError") is False and repeat.get("structuredContent") == dict(want, already_trashed=True) and len(list(app.trash.iterdir())) == 2 and problem(await acall("GET", f"{U}/v1/assets/{asset2}/content", gen), 410, "asset_gone"), f"{first} / {repeat}")
+
+    # The trace the user can read (rule 7): who discarded what kind of thing, never the file's id.
+    log = [x for x in (await invoke(app.page, "api.requestLog", {"limit": 200})) or [] if x.get("method") == "DELETE"]
+    seen = sorted({(x.get("keyName"), x.get("status")) for x in log if x.get("route") == "/v1/assets/{id}"}, key=str)
+    check(f"{tag}: the app's request log shows each DELETE with the key's name and the answer, by route — no file id in it", ("E2E agent", 200) in seen and ("E2E agent", 409) in seen and ("E2E viewer", 403) in seen and ("E2E other agent", 404) in seen and all(x.get("route") == "/v1/assets/{id}" for x in log), seen)
+
+    snap = await invoke(app.page, "app.snapshot")
+    text = (WORK / f"app-{app.name}.log").read_text(errors="replace")
+    bad = [line[:200] for line in text.splitlines() if re.search(r"Uncaught|UnhandledPromiseRejection|TypeError|ReferenceError|FATAL", line)]
+    check(f"{tag}: the app is still up and its own log holds no crash or unhandled error", len(snap.get("accounts", [])) == len(app.aliases) and not bad, bad[:5])
+
+
 # ------------------------------------------------------------------------------------------------ the run
 async def main_phase(app, F):
     for op in F["facts"]["staff"]["operations"]:
@@ -1448,7 +1572,7 @@ async def main_phase(app, F):
 async def run():
     WORK.mkdir(parents=True, exist_ok=True)
     F = facts()
-    phases = [x.strip() for x in os.environ.get("PHASES", "docs-mcp,docs-rest,docs-guide,main,accounts").split(",") if x.strip()]
+    phases = [x.strip() for x in os.environ.get("PHASES", "docs-mcp,docs-rest,docs-guide,main,accounts,cleanup").split(",") if x.strip()]
     if "docs-mcp" in phases:
         await with_app("docs-mcp", ALIASES[:2], lambda app: docs_mcp(app, F))
     if "docs-rest" in phases:
@@ -1459,6 +1583,8 @@ async def run():
         await with_app("main", ALIASES, lambda app: main_phase(app, F))
     if "accounts" in phases:
         await with_app("accounts", ALIASES[:3], lambda app: accounts_phase(app, F))
+    if "cleanup" in phases:
+        await with_app("cleanup", ALIASES[:2], lambda app: cleanup_phase(app, F))
     failed = [r for r in results if not r["ok"]]
     (WORK / "results.json").write_text(json.dumps({"phases": phases, "passed": len(results) - len(failed), "failed": len(failed), "rate_waits": len(RATE_WAITS), "checks": results}, ensure_ascii=False, indent=1))
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed" + (f" — {len(failed)} FAILED" if failed else ""), flush=True)

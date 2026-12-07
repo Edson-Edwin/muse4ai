@@ -245,4 +245,6 @@ export const mcpListSchema = z
   })
   .strict();
 export const mcpCancelSchema = z.object({ job_id: z.string().min(1).max(100) }).strict();
+/** Build 4.1 AC-CLN-08 — `muse_delete_output`. */
+export const mcpDeleteOutputSchema = z.object({ asset_id: z.string().min(1).max(100) }).strict();
 export const mcpStatusSchema = z.object({}).strict();

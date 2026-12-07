@@ -22,7 +22,7 @@ export type OAuthScope = (typeof OAUTH_SCOPES)[number];
 /** What an approved connection may do, in the words a consent screen shows (Vietnamese source; the catalog carries English). */
 export const SCOPE_LABEL: Record<OAuthScope, string> = {
   read: "Xem thư viện, hàng chờ và trạng thái tài khoản",
-  generate: "Tạo ảnh, video, trả lời và kéo dài video",
+  generate: "Tạo ảnh, video, trả lời, kéo dài video và bỏ kết quả của chính nó vào Thùng rác",
   // Build 4.0 AC-API-04 — said in plain words: this one reaches the employees' memory and their accounts.
   staff: "Quản lý nhân viên: đọc và sửa bộ nhớ, đổi tài khoản",
 };

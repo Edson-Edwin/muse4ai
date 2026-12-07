@@ -1196,6 +1196,19 @@ export class Repo {
     const where = statuses?.length ? ` WHERE c.status IN (${statuses.map(() => "?").join(",")})` : "";
     return (this.db.prepare(`${this.chainSelect}${where} ORDER BY c.created_at DESC`).all(...(statuses ?? [])) as Row[]).map(this.mapChain);
   }
+  /**
+   * A chain that still needs this file (Build 4.1 AC-CLN-05): the chain grew from it (its root), or the file is one of
+   * the chain's own steps — the next step extends the newest of them. Null once the chain has ended.
+   */
+  openChainUsingAsset(assetId: string): ChainRow | null {
+    const r = this.db
+      .prepare(
+        `${this.chainSelect} WHERE c.status IN ('running','waiting','needs_review')
+           AND (c.root_asset_id=? OR c.id=(SELECT a.chain_id FROM assets a WHERE a.id=?)) ORDER BY c.created_at LIMIT 1`,
+      )
+      .get(assetId, assetId) as Row | undefined;
+    return r ? this.mapChain(r) : null;
+  }
   updateChain(id: string, patch: Partial<ChainRow>, now: number): ChainRow {
     this.patch("extend_chains", CHAIN_COLS, id, { ...patch, updatedAt: now } as Record<string, unknown>);
     return this.getChain(id)!;

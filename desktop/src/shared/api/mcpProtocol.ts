@@ -247,6 +247,17 @@ export const TOOLS: ToolDef[] = [
   },
   // Build 4.0 §2.6 — employees and their tasks (definitions in staffTools.ts).
   ...STAFF_TOOLS.map((t): ToolDef => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, outputSchema: t.outputSchema, annotations: t.annotations, write: t.scope !== "read", scope: t.scope })),
+  {
+    // Build 4.1 AC-CLN-08.
+    name: "muse_delete_output",
+    title: "Delete one of my outputs",
+    description:
+      "Move one output file of one of YOUR finished jobs to the PC's trash (Recycle Bin), so it leaves the user's Library; the user can still restore it from the trash. Use it to discard results you do not want to keep. The job itself stays in the queue history and then shows that output with available=false. Not possible while the job is unfinished or while an extend chain that uses the file is still running. Calling it again for the same file is safe (already_trashed=true).",
+    inputSchema: { type: "object", properties: { asset_id: { type: "string", description: "outputs[].asset_id of one of your jobs or extend steps." } }, required: ["asset_id"], additionalProperties: false },
+    outputSchema: { type: "object", properties: { asset_id: { type: "string" }, job_id: { type: "string" }, trashed: { type: "boolean" }, already_trashed: { type: "boolean" } } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    write: true,
+  },
 ];
 
 /** Tool list as sent to a client of `version` (older revisions do not know title/outputSchema). */

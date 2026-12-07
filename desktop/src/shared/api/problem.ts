@@ -25,6 +25,8 @@ export type ApiErrorCode =
   | "conversation_account_mismatch"
   | "chain_not_cancellable"
   | "asset_gone"
+  | "asset_in_use"
+  | "job_not_finished"
   | "download_expired"
   | "origin_forbidden"
   | "forbidden_network"
@@ -59,6 +61,8 @@ const TITLES: Record<ApiErrorCode, string> = {
   conversation_account_mismatch: "Conversation belongs to another account",
   chain_not_cancellable: "Extend chain cannot be cancelled",
   asset_gone: "File no longer available",
+  asset_in_use: "File is still in use",
+  job_not_finished: "Job has not finished",
   download_expired: "Download link invalid or expired",
   origin_forbidden: "Browser origins are not allowed",
   forbidden_network: "Source network not allowed",

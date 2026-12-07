@@ -1,0 +1,4 @@
+rev e81517d4 dirty=0 07/12 04:45:43 UTC
+ ✓ test/api-trash-output.test.ts (14 tests) 2682ms
+ Test Files  81 passed | 3 skipped (84)
+      Tests  1242 passed | 6 skipped (1248)

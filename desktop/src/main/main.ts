@@ -564,11 +564,18 @@ async function boot(): Promise<void> {
   }
   media.cleanupOrphans(new Set(repo.jobsInStates(["downloading", "download_retry"]).map((j) => j.id)));
 
+  // Test mode: a build machine has no desktop trash, so E2E names a folder that stands in for it. The file is moved
+  // there (it can be taken back, like from the real trash); a folder that does not exist is the OS refusing the move.
+  const trashItem = async (p: string): Promise<void> => {
+    const dir = TEST ? process.env.MUSE4AI_TEST_TRASH_DIR : undefined;
+    if (!dir) return shell.trashItem(p);
+    await fs.promises.rename(p, path.join(dir, `${Date.now()}-${path.basename(p)}`));
+  };
   const services = new Services({
     repo,
     coord,
     media,
-    os: { trashItem: (p) => shell.trashItem(p), showItemInFolder: (p) => shell.showItemInFolder(p), openPath: (p) => shell.openPath(p), copyFileToClipboard: copyFile },
+    os: { trashItem, showItemInFolder: (p) => shell.showItemInFolder(p), openPath: (p) => shell.openPath(p), copyFileToClipboard: copyFile },
     emit,
     logFiles: () => logger.files(),
     appInfo: () => ({ version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, os: `${process.platform} ${process.getSystemVersion()}`, arch: process.arch, secureVault: vault.secure, secretStore: vault.status() }),

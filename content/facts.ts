@@ -34,7 +34,10 @@ export const FACTS = {
     "muse_cancel_job",
     "muse_extend_video",
     "muse_get_extend",
+    "muse_delete_output",
   ] as const,
+  /** First version whose API can move an output to the trash (`muse_delete_output`, DELETE /v1/assets/{id}) — Build 4.1. */
+  deleteOutputSince: "2.1.0-beta.2",
   /** Measured on real Muse outputs: 5 clips of 8.0 s (02/11 03:52 UTC, research S25) and 11 clips of 10.0 s (02/11 12:09 UTC, P5 ledger). */
   media: {
     videoSeconds: "8–10",

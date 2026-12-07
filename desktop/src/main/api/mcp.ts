@@ -45,7 +45,7 @@ function readResource(params: Record<string, unknown> | undefined): { result: Re
   return { result: { contents: [{ uri: GUIDE_RESOURCE.uri, mimeType: GUIDE_RESOURCE.mimeType, text: skillBody() }] } };
 }
 import { sniffImageMime } from "../../shared/validate";
-import { mcpCancelSchema, mcpChatSchema, mcpExtendSchema, mcpGenerateSchema, mcpGetExtendSchema, mcpGetJobSchema, mcpListSchema, mcpStatusSchema, parseOrThrow } from "../../shared/api/schemas";
+import { mcpCancelSchema, mcpChatSchema, mcpDeleteOutputSchema, mcpExtendSchema, mcpGenerateSchema, mcpGetExtendSchema, mcpGetJobSchema, mcpListSchema, mcpStatusSchema, parseOrThrow } from "../../shared/api/schemas";
 import { MCP_INLINE_FILES_MAX, MCP_INLINE_TOTAL_MAX } from "../../shared/chat";
 import { scopeAllows, scopeRefusal } from "../../shared/api/scope";
 import { STAFF_TOOLS, type StaffToolName } from "../../shared/api/staffTools";
@@ -382,6 +382,12 @@ export class McpHandler {
         const a = parseOrThrow(mcpCancelSchema, args);
         const job = s.cancel(ctx, a.job_id, req.base);
         return { text: jobLine(job), data: { job }, jobs: [job] };
+      }
+      case "muse_delete_output": {
+        const a = parseOrThrow(mcpDeleteOutputSchema, args);
+        const r = await s.trashOutput(ctx, a.asset_id);
+        const text = r.already_trashed ? `Output ${r.asset_id} was already in the PC's trash.` : `Output ${r.asset_id} moved to the PC's trash (the user can restore it there). Job ${r.job_id} stays in the history.`;
+        return { text, data: r, jobs: [] };
       }
       case "muse_extend_video": {
         s.requireScope(ctx, "generate");

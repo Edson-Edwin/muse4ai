@@ -640,6 +640,40 @@ export class ApiService {
     }
   }
 
+  // ---------------------------------------------------------------- trash an own output (Build 4.1 AC-CLN-01…08)
+  /** One in-flight move per asset, so two calls at once make one trip to the OS trash (AC-CLN-02). */
+  private trashing = new Map<string, Promise<boolean>>();
+
+  /**
+   * DELETE /v1/assets/{id} and `muse_delete_output` — moves one output of one of the caller's own finished jobs to the
+   * OS trash, exactly like “Chuyển vào Thùng rác” in the Library (same `Services.trash`). The job row stays.
+   */
+  async trashOutput(ctx: KeyCtx, assetId: string): Promise<{ asset_id: string; job_id: string; trashed: true; already_trashed: boolean }> {
+    this.requireScope(ctx, "generate");
+    // Another key's file, a file of an employee's task and an unknown id all answer the same (AC-CLN-03).
+    const a = this.d.store.assetOwner(assetId) === ctx.id ? this.d.repo.getAsset(assetId) : null;
+    if (!a) throw new ApiError(404, "not_found", "Không có tệp này trong các lượt của khoá");
+    const done = { asset_id: a.id, job_id: a.jobId, trashed: true as const };
+    if (a.trashedAt) return { ...done, already_trashed: true };
+    const job = this.d.repo.getJob(a.jobId);
+    if (!job || !TERMINAL.has(job.state)) throw new ApiError(409, "job_not_finished", "Lượt tạo ra tệp này chưa kết thúc — chờ lượt xong (hoặc huỷ lượt) rồi mới bỏ tệp");
+    // The video a chain grows from and every step of it: the next step extends one of them (AC-CLN-05).
+    if (this.d.repo.openChainUsingAsset(a.id)) {
+      throw new ApiError(409, "asset_in_use", "Tệp này thuộc một chuỗi kéo dài chưa dừng — chờ chuỗi dừng (hoặc huỷ chuỗi) rồi mới bỏ tệp");
+    }
+    let run = this.trashing.get(a.id);
+    const first = !run;
+    if (!run) {
+      run = this.d.services
+        .trash([a.id])
+        .then((r) => r.failed === 0)
+        .finally(() => this.trashing.delete(a.id));
+      this.trashing.set(a.id, run);
+    }
+    if (!(await run)) throw new ApiError(409, "asset_in_use", "Máy không chuyển được tệp vào Thùng rác — tệp có thể đang mở ở chương trình khác; đóng nó rồi gọi lại");
+    return { ...done, already_trashed: !first };
+  }
+
   // ---------------------------------------------------------------- references (R10)
   async uploadReference(ctx: KeyCtx, bytes: Uint8Array, filename: string | null = null) {
     this.requireScope(ctx, "generate");

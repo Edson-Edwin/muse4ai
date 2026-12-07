@@ -13,7 +13,7 @@ const STATUS_TEXT: Record<number, string> = {
   401: "Missing, wrong or revoked API key (invalid_api_key)",
   403: "Insufficient scope / browser origin / network / bad signed link",
   404: "Not found (or not created by this key)",
-  409: "Job / chain / task cannot be changed in its state (conflict), the video cannot be extended (source_not_extendable), its conversation is busy (conversation_busy), the employee is busy (employee_busy), has no usable account (no_account / account_unavailable), or the Idempotency-Key was used with other content (idempotency_conflict)",
+  409: "Job / chain / task cannot be changed in its state (conflict), the video cannot be extended (source_not_extendable), its conversation is busy (conversation_busy), the employee is busy (employee_busy), has no usable account (no_account / account_unavailable), the Idempotency-Key was used with other content (idempotency_conflict), or an output cannot be moved to the trash yet (job_not_finished / asset_in_use)",
   410: "File deleted or moved on the PC",
   413: "Body too large",
   415: "Unsupported media type",
@@ -266,6 +266,18 @@ export function openApiDocument(version: string, staff = true): Record<string, u
           parameters: [{ name: "X-File-Name", in: "header", required: false, schema: { type: "string" }, description: "Original file name, UTF-8 percent-encoded (sanitized before use)" }],
           requestBody: { required: true, content: { "image/png": {}, "image/jpeg": {}, "image/webp": {}, "video/mp4": {}, "text/csv": {}, "text/plain": {}, "text/markdown": {}, "application/json": {}, "application/pdf": {} } },
           responses: { "201": { description: "Created: {reference_id, kind: image|video|document, mime, filename, bytes, sha256, width?, height?, duration_ms?}" }, ...errors(400, 401, 403, 413, 415, 429) },
+        },
+      },
+      "/v1/assets/{id}": {
+        delete: {
+          summary: "Move one of your output files to the PC's trash",
+          description:
+            "Discards one output of a job (or extend step) created by THIS key: the file goes to the operating system's trash (Recycle Bin), exactly like “Move to trash” in the app's Library, so the user can still restore it there. The job stays in the queue history; afterwards its `outputs[]` entry has `available: false` and no download link, and GET /v1/assets/{id}/content answers 410. Refused with 409 `job_not_finished` while the job that made the file is unfinished, and with 409 `asset_in_use` while an extend chain using the file is still running or the file is open in another program. Safe to repeat: a second call answers 200 with `already_trashed: true`. Needs the `generate` scope. Since 2.1.0-beta.2.",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" }, description: "outputs[].asset_id" }],
+          responses: {
+            "200": { description: "In the trash", content: { "application/json": { schema: { type: "object", required: ["asset_id", "job_id", "trashed", "already_trashed"], properties: { asset_id: { type: "string" }, job_id: { type: "string" }, trashed: { type: "boolean", const: true }, already_trashed: { type: "boolean", description: "true when the file was already in the trash before this call" } } } } } },
+            ...errors(401, 403, 404, 409, 429),
+          },
         },
       },
       "/v1/assets/{id}/content": {
