@@ -270,6 +270,15 @@ export interface Brand {
   reason: string;
 }
 
+/** A second file of the same release, offered beside the Windows installer (Build 4.0: the experimental Linux archive). */
+export interface ReleaseArchive {
+  /** Public download URL on the site's own origin. */
+  url: string;
+  bytes: number;
+  /** Lower-case, the way `sha256sum` prints it. */
+  sha256: string;
+}
+
 export interface Release {
   version: string;
   date: string;
@@ -278,6 +287,8 @@ export interface Release {
   /** Public download URL; null while the beta is private (R3-DL.2). */
   url: string | null;
   notes: L[];
+  /** The experimental Linux x64 archive of this version, when one was built, checked and hosted (Build 4.0). */
+  linux?: ReleaseArchive;
 }
 
 export interface Author {

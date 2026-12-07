@@ -22,6 +22,10 @@ export function changelogMarkdown(releases: readonly Release[], siteUrl: string)
       const file = r.url.split("/").pop() ?? "installer";
       out.push("", `Installer \`${file}\` · ${mb(r.bytes)} · SHA-256 \`${r.sha256}\``);
     }
+    if (r.linux) {
+      const file = r.linux.url.split("/").pop() ?? "archive";
+      out.push("", `Linux x64 archive (experimental) \`${file}\` · ${mb(r.linux.bytes)} · SHA-256 \`${r.linux.sha256}\``);
+    }
   }
   out.push("");
   return out.join("\n");

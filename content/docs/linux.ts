@@ -29,8 +29,8 @@ export const DOCS_LINUX: DocArticle[] = [
         vi: `Bạn cần ${LX.requires.vi}, cùng các thư viện mà mọi app Chromium đều cần: GTK 3, NSS, ALSA, libgbm và libxss.`,
       },
       {
-        en: `${FACTS.productName} is a non-commercial, open-source research project and is not affiliated with Meta. Until a Linux archive is listed on the download page, build it from the [source code](${REPO.url}) in the \`desktop\` folder.`,
-        vi: `${FACTS.productName} là dự án nghiên cứu phi thương mại, mã nguồn mở và không liên kết với Meta. Khi trang tải về chưa có gói Linux, hãy tự dựng từ [mã nguồn](${REPO.url}) trong thư mục \`desktop\`.`,
+        en: `${FACTS.productName} is a non-commercial, open-source research project and is not affiliated with Meta. Get the archive from the [download page](/download) when one is listed there, or build it from the [source code](${REPO.url}) in the \`desktop\` folder.`,
+        vi: `${FACTS.productName} là dự án nghiên cứu phi thương mại, mã nguồn mở và không liên kết với Meta. Lấy gói ở [trang tải về](/download) khi trang đó có gói Linux, hoặc tự dựng từ [mã nguồn](${REPO.url}) trong thư mục \`desktop\`.`,
       },
     ],
     steps: [

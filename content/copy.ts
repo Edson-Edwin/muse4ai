@@ -434,6 +434,21 @@ export const DOWNLOAD = {
   install: l("Install guide", "Hướng dẫn cài"),
   update: l("Updates and backups", "Cập nhật và sao lưu"),
   changelog: l("What changed in each version", "Thay đổi của từng phiên bản"),
+  linuxTitle: l("Linux (x64)", "Linux (x64)"),
+  linuxBadge: l("Experimental", "Thử nghiệm"),
+  linuxBody: l(
+    "The same app as a tar.gz archive for 64-bit Linux. It was tested with a stand-in for Muse; signing in to the real Muse on Linux needs a screen and has not been tested by us yet. On Linux the app does not install updates by itself.",
+    "Cùng app đó, đóng thành gói tar.gz cho Linux 64-bit. Bản này đã được thử với một bản giả lập Muse; đăng nhập Muse thật trên Linux cần màn hình và chúng tôi chưa thử. Trên Linux app không tự cài bản mới.",
+  ),
+  linuxButton: l("Download for Linux (.tar.gz)", "Tải cho Linux (.tar.gz)"),
+  linuxSize: l("Archive size", "Dung lượng gói"),
+  linuxVerify: l("Verify the archive", "Kiểm tra gói tải về"),
+  linuxChecksum: l("SHA-256 of the archive", "SHA-256 của gói"),
+  linuxChecksumNote: l(
+    "In the download folder, run the command below and compare its result with this value.",
+    "Trong thư mục tải về, chạy lệnh bên dưới rồi so kết quả với mã này.",
+  ),
+  linuxGuide: l("How to run it on Linux", "Cách chạy trên Linux"),
 };
 
 export const ABOUT = {

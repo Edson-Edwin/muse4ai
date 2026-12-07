@@ -33,6 +33,28 @@ export const AUTHOR: Author = {
 /** Newest first. `url = null` keeps the download page in "private beta" mode. */
 export const RELEASES: Release[] = [
   {
+    version: "2.1.0-beta.1",
+    date: "2026-12-07",
+    bytes: 174920148,
+    sha256: "939939A16E0E8AD03322727FF572160E31C17C6A0B6AF6B8B7A05BE22080C109",
+    url: "/__l5e/assets-v1/731a4e8a-ed35-4cc1-9e5c-aeb355f5bb49/muse4ai-setup-win-x64.exe",
+    linux: {
+      url: "/__l5e/assets-v1/43f1cfb1-9991-4bba-bba4-94b4152422f6/muse4ai-linux-x64.tar.gz",
+      bytes: 137998343,
+      sha256: "c17e7a694efb2299443391b2f1b706979075985fc1efc907e8d4ab569641f863",
+    },
+    notes: [
+      { en: "New: Muse employees. Give the identity, memory and skills that live in a Muse account a name, and Muse4AI keeps a copy of them on your computer: backups you can restore, files you can read and edit, and a ZIP you can export or import.", vi: "Mới: Nhân viên Muse. Đặt tên cho phần danh tính, bộ nhớ và skill đang nằm trong một tài khoản Muse, Muse4AI giữ một bản trên máy bạn: có bản sao lưu để khôi phục, có tệp để xem và sửa, có gói ZIP để xuất hoặc nhập." },
+      { en: "Assign tasks to an employee and follow each one by its task code (such as V-0001): status, result, follow-up messages in the same conversation, cancel and run again. One employee can work on several tasks at once, up to the account's “Maximum concurrent jobs” setting (1–20, default 10).", vi: "Giao việc cho nhân viên và theo dõi từng việc bằng mã việc (ví dụ V-0001): trạng thái, kết quả, nhắn tiếp trong cùng hội thoại, huỷ và chạy lại. Một nhân viên làm được nhiều việc cùng lúc, tối đa bằng mục “Tối đa việc cùng lúc” của tài khoản (1–20, mặc định 10)." },
+      { en: "Move an employee to another of your Muse accounts in seven checked steps: the target account is backed up first, you choose Load on top or Clean, then load, every file is read back and compared, and you can undo. Old conversations stay in the old account. This is for moving your own work between your own accounts, not for getting around Muse's limits or terms.", vi: "Chuyển nhân viên sang một tài khoản Muse khác của bạn qua bảy bước có kiểm: tài khoản đích được sao lưu trước, bạn chọn Nạp thêm hoặc Làm sạch rồi nạp, từng tệp được đọc lại và so khớp, và có thể hoàn tác. Hội thoại cũ ở lại tài khoản cũ. Tính năng này để chuyển việc của chính bạn giữa các tài khoản của bạn, không phải để vượt hạn mức hay điều khoản của Muse." },
+      { en: "For AI agents: new REST routes and MCP tools for employees and tasks, behind a separate “staff” permission that you grant per key or per connected app, plus a muse4ai command line for Windows and Linux.", vi: "Cho AI agent: thêm tuyến REST và công cụ MCP cho nhân viên và việc, nằm sau một quyền “staff” riêng do bạn cấp cho từng khoá hoặc từng ứng dụng kết nối; kèm dòng lệnh muse4ai cho Windows và Linux." },
+      { en: "An experimental Linux build (x64, tar.gz) is now on the download page. It is the same app; signing in to Muse on Linux needs a screen and has not been tested by us with the real Muse yet.", vi: "Trang tải về giờ có bản Linux thử nghiệm (x64, tar.gz). Đây vẫn là app đó; đăng nhập Muse trên Linux cần màn hình và chúng tôi chưa thử với Muse thật." },
+      { en: "Accounts whose Muse machine was asleep no longer pause themselves after a few failed connections: the app wakes the machine, waits for it, and replaces a hidden Muse page that failed to load when the app started.", vi: "Tài khoản có máy Muse đang ngủ không còn tự tạm dừng sau vài lần kết nối hỏng: app đánh thức máy, chờ máy sẵn sàng và thay trang Muse ẩn bị tải hỏng lúc app khởi động." },
+      { en: "Connecting an agent without a key (OAuth) no longer stops with 403 on the approval page. MCP clients now get caching hints for the tool list, and the app's built-in browser engine is updated to Electron 45.5.0.", vi: "Kết nối agent không cần khoá (OAuth) không còn dừng với lỗi 403 ở trang đồng ý. Ứng dụng MCP giờ nhận gợi ý lưu đệm cho danh sách công cụ, và lõi trình duyệt bên trong app được cập nhật lên Electron 45.5.0." },
+      { en: "Updating keeps your accounts, queue and library. The first start upgrades the app's data once and makes a backup first; after that, “go back to the previous version” is not offered for 2.0.0-beta.35, because that version cannot read the upgraded data.", vi: "Cập nhật vẫn giữ tài khoản, hàng chờ và thư viện của bạn. Lần mở đầu tiên app nâng cấp dữ liệu một lần và sao lưu trước; sau đó mục “quay lại bản trước” không hiện cho 2.0.0-beta.35 vì bản đó không đọc được dữ liệu đã nâng cấp." },
+    ],
+  },
+  {
     version: "2.0.0-beta.35",
     date: "2026-11-10",
     bytes: 171759492,

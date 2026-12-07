@@ -358,4 +358,17 @@ describe("the newest release is really downloadable (R3-DL.1)", () => {
       expect(r.bytes, r.version).toBeGreaterThan(0);
     }
   });
+
+  // Build 4.0 — the experimental Linux archive is offered beside the Windows installer, never instead of it.
+  it("a release that lists a Linux archive hosts a .tar.gz with the checksum sha256sum prints and a byte count", () => {
+    const withLinux = RELEASES.filter((x) => x.linux);
+    expect(withLinux.map((r) => r.version), "Build 4.0 ships the first Linux archive").toContain("2.1.0-beta.1");
+    for (const r of withLinux) {
+      expect(r.url, `${r.version}: a Linux archive without the Windows installer`).not.toBeNull();
+      expect(r.linux?.url, r.version).toMatch(/^\/__l5e\/assets-v1\/[0-9a-f-]{36}\/[\w.-]+\.tar\.gz$/);
+      expect(r.linux?.sha256, r.version).toMatch(/^[0-9a-f]{64}$/);
+      expect(r.linux?.bytes, r.version).toBeGreaterThan(1_000_000);
+      expect(r.linux?.url, r.version).not.toBe(r.url);
+    }
+  });
 });
