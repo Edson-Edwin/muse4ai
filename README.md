@@ -20,8 +20,8 @@ with no cloud middleman and no per-seat fee.
 ![MIT licensed](https://img.shields.io/badge/license-MIT-2D664D?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-1A50D7?style=flat-square)
 ![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-5F5A52?style=flat-square)
-![848 tests](https://img.shields.io/badge/tests-848-2D664D?style=flat-square)
-![v2.0.0-beta.35](https://img.shields.io/badge/version-2.0.0--beta.35-B4762B?style=flat-square)
+![1228 tests](https://img.shields.io/badge/tests-1228-2D664D?style=flat-square)
+![v2.1.0-beta.1](https://img.shields.io/badge/version-2.1.0--beta.1-B4762B?style=flat-square)
 
 </div>
 
@@ -84,6 +84,19 @@ with your session, and keeps every result, key and token in
       <h3>📚 Built-in guide</h3>
       Every screen has a bilingual guide (English / Vietnamese) with real screenshots,
       plus a Skill your agent can read.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <h3>👥 Muse employees <sup>new in 2.1</sup></h3>
+      Give an agent a named employee instead of an account. Its identity, memory and
+      skills are a profile the app backs up to your machine, exports as a ZIP and moves
+      to another Muse account when one runs out. An employee runs several tasks at once.
+    </td>
+    <td>
+      <h3>⌨️ A command line too</h3>
+      <code>muse4ai</code> in a terminal does what REST and MCP do: list employees,
+      assign a task, wait for the result, switch the account, export the profile.
     </td>
   </tr>
 </table>
@@ -194,20 +207,22 @@ For agents that prefer Markdown: [llms.txt](https://muse4ai.andrewbabo.com/llms.
 
 ```bash
 cd desktop
-npm test            # 848 tests
+npm test            # 1,228 tests
 npm run typecheck   # strict TypeScript
 npm run package:win # Windows ZIP + installer inputs
+npm run package:linux # Linux x64 tar.gz (experimental)
 ```
 
 ## Quality checks
 
 Every push, and every Monday at 02:00 UTC, GitHub Actions re-runs the whole suite:
-**848 tests**, a type check, a dependency vulnerability scan, a secret scan across the
+**1,228 tests**, a type check, a dependency vulnerability scan, a secret scan across the
 full git history, and live checks against the public endpoints. If a weekly run fails,
 an issue is opened automatically.
 
-- Audit report: [docs/audit/2026-11-06.md](docs/audit/2026-11-06.md)
-- Build specs, plans and lab evidence: [docs/build-3.3/](docs/build-3.3/) (updates, rollback, uninstall) ·
+- Audit reports: [docs/audit/2026-12-06/report.md](docs/audit/2026-12-06/report.md) (Muse employees) · [docs/audit/2026-11-06.md](docs/audit/2026-11-06.md)
+- Build specs, plans and lab evidence: [docs/build-4.0/](docs/build-4.0/) (Muse employees, release checks) ·
+  [docs/build-3.3/](docs/build-3.3/) (updates, rollback, uninstall) ·
   [docs/build-3.2/](docs/build-3.2/)
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md)
@@ -221,8 +236,9 @@ an issue is opened automatically.
 - **You own the risk.** The app automates *your* Muse session. Automating a web app can
   break when the site changes, and may not fit Meta's terms of service — read them
   before you rely on it.
-- **Windows first.** macOS and Linux builds are not packaged or tested yet; the core
-  code does not depend on Windows, so porting is on the roadmap.
+- **Windows first.** A Linux x64 archive is on the download page as **experimental**: it
+  is built and started by CI and tested against a stand-in for Muse, not yet with a real
+  Muse sign-in. macOS is not packaged.
 - **No cloud account.** There is no sign-up, no telemetry server and no subscription.
 
 ## License

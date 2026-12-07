@@ -20,8 +20,8 @@ Claude, Cursor, Codex, n8n hay bất cứ công cụ nào biết gọi **REST**,
 ![Giấy phép MIT](https://img.shields.io/badge/license-MIT-2D664D?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-1A50D7?style=flat-square)
 ![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-5F5A52?style=flat-square)
-![848 test](https://img.shields.io/badge/tests-848-2D664D?style=flat-square)
-![v2.0.0-beta.35](https://img.shields.io/badge/version-2.0.0--beta.35-B4762B?style=flat-square)
+![1228 test](https://img.shields.io/badge/tests-1228-2D664D?style=flat-square)
+![v2.1.0-beta.1](https://img.shields.io/badge/version-2.1.0--beta.1-B4762B?style=flat-square)
 
 </div>
 
@@ -85,6 +85,20 @@ bằng phiên của bạn, và giữ toàn bộ kết quả, khoá, token trong
       <h3>📚 Hướng dẫn có sẵn</h3>
       Mọi màn hình đều có hướng dẫn tiếng Việt / tiếng Anh kèm ảnh thật,
       cùng một Skill để agent tự học cách dùng.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <h3>👥 Nhân viên Muse <sup>mới ở 2.1</sup></h3>
+      Giao việc cho một nhân viên có tên thay vì một tài khoản. Danh tính, bộ nhớ và
+      skill của nhân viên là một hồ sơ được sao lưu về máy bạn, xuất được thành ZIP và
+      chuyển sang tài khoản Muse khác khi tài khoản cũ hết lượt. Một nhân viên chạy được
+      nhiều việc cùng lúc.
+    </td>
+    <td>
+      <h3>⌨️ Có cả dòng lệnh</h3>
+      Lệnh <code>muse4ai</code> làm được những gì REST và MCP làm: xem nhân viên, giao
+      việc, chờ kết quả, đổi tài khoản, xuất hồ sơ.
     </td>
   </tr>
 </table>
@@ -193,20 +207,22 @@ Bản cho agent đọc bằng Markdown: [llms.txt](https://muse4ai.andrewbabo.co
 
 ```bash
 cd desktop
-npm test            # 848 test
+npm test            # 1.228 test
 npm run typecheck   # TypeScript kiểm tra chặt
 npm run package:win # đóng gói ZIP + bộ cài Windows
+npm run package:linux # gói tar.gz cho Linux x64 (thử nghiệm)
 ```
 
 ## Kiểm tra chất lượng
 
 Mỗi lần đẩy code và mỗi thứ Hai 02:00 UTC (09:00 giờ VN), GitHub Actions chạy lại
-toàn bộ: **848 test**, kiểm lỗi code, quét lỗ hổng thư viện, quét khoá và mật khẩu
+toàn bộ: **1.228 test**, kiểm lỗi code, quét lỗ hổng thư viện, quét khoá và mật khẩu
 trong toàn bộ lịch sử kho, cùng gọi thật vào các endpoint công khai. Nếu lần chạy
 hằng tuần bị lỗi, GitHub tự mở một issue.
 
-- Báo cáo audit: [docs/audit/2026-11-06.md](audit/2026-11-06.md)
-- Spec, kế hoạch và bằng chứng phòng thử: [docs/build-3.3/](build-3.3/) (cập nhật, quay bản, gỡ cài) ·
+- Báo cáo audit: [docs/audit/2026-12-06/report.md](audit/2026-12-06/report.md) (Nhân viên Muse) · [docs/audit/2026-11-06.md](audit/2026-11-06.md)
+- Spec, kế hoạch và bằng chứng phòng thử: [docs/build-4.0/](build-4.0/) (Nhân viên Muse, kiểm phát hành) ·
+  [docs/build-3.3/](build-3.3/) (cập nhật, quay bản, gỡ cài) ·
   [docs/build-3.2/](build-3.2/)
 - Thay đổi của từng bản: [CHANGELOG.md](../CHANGELOG.md)
 - Góp công: [CONTRIBUTING.md](../CONTRIBUTING.md) · [Quy tắc ứng xử](../CODE_OF_CONDUCT.md)
@@ -219,8 +235,9 @@ hằng tuần bị lỗi, GitHub tự mở một issue.
 - **Bạn tự chịu trách nhiệm.** App tự động hoá phiên Muse *của bạn*. Trang web đổi thì
   app có thể hỏng, và việc tự động hoá có thể không phù hợp điều khoản của Meta —
   hãy đọc điều khoản trước khi phụ thuộc vào app.
-- **Windows trước.** Bản macOS và Linux chưa được đóng gói hay chạy thử; phần lõi không
-  phụ thuộc Windows nên việc chuyển hệ nằm trong kế hoạch.
+- **Windows trước.** Gói Linux x64 có trên trang Tải về ở dạng **thử nghiệm**: CI đóng gói
+  và mở thử, đã kiểm với một bản giả lập Muse, chưa kiểm đăng nhập Muse thật. Bản macOS
+  chưa được đóng gói.
 - **Không có tài khoản cloud.** Không đăng ký, không gửi số liệu về máy chủ riêng,
   không thu phí định kỳ.
 
