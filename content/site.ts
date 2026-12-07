@@ -33,6 +33,24 @@ export const AUTHOR: Author = {
 /** Newest first. `url = null` keeps the download page in "private beta" mode. */
 export const RELEASES: Release[] = [
   {
+    version: "2.1.0-beta.2",
+    date: "2026-12-07",
+    bytes: 175053033,
+    sha256: "97D0AF758F3D8B8A08CD248A65983C425D002FC1EDBD084EAD28C209CAFD9A9B",
+    url: "/__l5e/assets-v1/6fb8a21c-fb8d-4cee-b525-001b061ae081/muse4ai-setup-win-x64.exe",
+    linux: {
+      url: "/__l5e/assets-v1/4a6b1e63-b8f0-4719-825e-3393bc8594eb/muse4ai-linux-x64.tar.gz",
+      bytes: 138374086,
+      sha256: "54d4ab011b7725c0b12617200860dbe248b4bf82864a92c2a8b0882d5d6ea93d",
+    },
+    notes: [
+      { en: "For AI agents: an agent can now tidy up after itself. With DELETE /v1/assets/{id} or the MCP tool muse_delete_output, a key or a connected app moves a result it created to your computer's Recycle Bin. Nothing is erased for good: you can put the file back from the Recycle Bin, and the task stays in the queue.", vi: "Cho AI agent: agent giờ tự dọn được phần mình tạo ra. Với DELETE /v1/assets/{id} hoặc công cụ MCP muse_delete_output, một khoá hay một ứng dụng đã kết nối chuyển kết quả do chính nó tạo vào Thùng rác của máy bạn. Không có gì bị xoá hẳn: bạn lấy lại tệp từ Thùng rác được, và việc vẫn nằm trong Hàng chờ." },
+      { en: "An agent can only remove its own results. Files made by another key, by you in the app or by an employee's task are out of its reach, and so is a video that a running extension chain still needs. No new permission is added: this is part of “create”, and a read-only key cannot do it.", vi: "Agent chỉ bỏ được kết quả của chính nó. Tệp do khoá khác tạo, do bạn tạo trong app hay của việc giao cho nhân viên đều nằm ngoài tầm với, và video mà một chuỗi kéo dài đang chạy còn cần cũng vậy. Không thêm quyền mới: việc này thuộc quyền “tạo”, khoá chỉ xem không làm được." },
+      { en: "Settings › API & agent › API call log now shows the name of a connected app on each of its calls instead of “—”, so you can see who created or removed what.", vi: "Cài đặt › API & agent › Nhật ký gọi API giờ ghi tên ứng dụng đã kết nối ở từng lời gọi của nó thay cho dấu “—”, để bạn biết ai đã tạo hay bỏ thứ gì." },
+      { en: "Updating from 2.1.0-beta.1 keeps your accounts, employees, queue and library. This version does not change the app's data, so you can still go back to 2.1.0-beta.1 from Settings › About.", vi: "Cập nhật từ 2.1.0-beta.1 vẫn giữ tài khoản, nhân viên, hàng chờ và thư viện của bạn. Bản này không đổi dữ liệu của app, nên bạn vẫn quay lại 2.1.0-beta.1 được trong Cài đặt › Giới thiệu." },
+    ],
+  },
+  {
     version: "2.1.0-beta.1",
     date: "2026-12-07",
     bytes: 174920148,
