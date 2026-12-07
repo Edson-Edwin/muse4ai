@@ -354,6 +354,22 @@ describe("AC-OAS-03 — the connection flow over HTTP", () => {
     await rig.close();
   });
 
+  it("the request log names the connected app that called, the way it names a key", async () => {
+    const rig = await makeApi(await makeHarness());
+    const s = await start(rig);
+    const code = await approve(rig, s);
+    const tok = await form(rig, "/oauth/token", { grant_type: "authorization_code", code, redirect_uri: cb, code_verifier: s.verifier });
+    const ok = await mcpPost(rig, { jsonrpc: "2.0", id: 1, method: "tools/list" }, { token: tok.json.access_token as string });
+    expect(ok.status).toBe(200);
+    const row = rig.api.requestLog(20).find((r) => r.method === "POST" && r.status === 200 && r.route.includes("mcp"));
+    expect(row, "the MCP call is in the log").toBeDefined();
+    expect(row!.keyName).toBe("Test Agent");
+    // …and a call nobody is behind stays nameless.
+    await mcpPost(rig, { jsonrpc: "2.0", id: 2, method: "tools/list" }, { token: null });
+    expect(rig.api.requestLog(20).find((r) => r.status === 401)!.keyName).toBeNull();
+    await rig.close();
+  });
+
   it("a read-only connection cannot pass the app's generate check", async () => {
     const rig = await makeApi(await makeHarness());
     const s = await start(rig, "read");

@@ -1,4 +1,4 @@
-rev f57b251b dirty=0 07/12 04:52:17 UTC
+rev 9ed60300 dirty=0 07/12 05:11:16 UTC
 PASS setup [cleanup]: 2 accounts of the fake Muse are ready, the agent API answers, three keys exist
 PASS CLN-10: an agent's image job is accepted (202) and ends succeeded with one output it can download
 PASS CLN-10: the file downloads (200) and the Library holds it on disk, not discarded

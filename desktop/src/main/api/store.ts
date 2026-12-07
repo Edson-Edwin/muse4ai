@@ -93,7 +93,11 @@ export class ApiStore {
   recentRequests(limit = 50): ApiRequestLog[] {
     const rows = this.db
       .prepare(
-        `SELECT r.*, k.name AS key_name FROM api_requests r LEFT JOIN api_keys k ON k.id = r.key_id ORDER BY r.seq DESC LIMIT ?`,
+        // The caller is a key or a connected app (OAuth): both give a name, so the log never shows a nameless call
+        // for an app the user approved.
+        `SELECT r.*, COALESCE(k.name, o.name) AS key_name FROM api_requests r
+           LEFT JOIN api_keys k ON k.id = r.key_id LEFT JOIN oauth_clients o ON o.id = r.key_id
+          ORDER BY r.seq DESC LIMIT ?`,
       )
       .all(limit) as Row[];
     return rows.map((r) => ({

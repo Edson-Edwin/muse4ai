@@ -1,6 +1,6 @@
 # Build 4.1 — Bỏ tệp kết quả vào Thùng rác qua API/MCP (thay đổi gọn)
 
-Bản R2 · 07/12/2026 (R1 cùng ngày; thay đổi ở §7) · nền: app 2.1.0-beta.1 (Build 4.0, kho `24a8aa77`) · mức **Compact** (không đổi kho dữ liệu, không thêm quyền mới).
+Bản R3 · 07/12/2026 (R1, R2 cùng ngày; thay đổi ở §7–§8) · nền: app 2.1.0-beta.1 (Build 4.0, kho `24a8aa77`) · mức **Compact** (không đổi kho dữ liệu, không thêm quyền mới).
 Tệp này là nguồn duy nhất của luật và mã AC của Build 4.1; trạng thái kiểm ở `ledger.md`.
 
 ## 0. Vì sao, cho ai
@@ -67,3 +67,7 @@ Phát hành: đi cùng bản 2.1.0-beta.2; trang web chỉ xuất bản lại kh
 - Luật 3 nói rõ “thuộc chuỗi” gồm cả video gốc của chuỗi. R1 chỉ viết “thuộc một chuỗi”, mã đầu tiên chỉ chặn các bước của chuỗi; bài kiểm AC-CLN-05 dựng đúng tình huống video gốc và lộ ra chỗ hở → sửa mã (một câu hỏi kho: chuỗi còn mở nào mọc từ tệp này hoặc chứa nó), AC-CLN-05 thử cả hai.
 - Nhật ký lời gọi ghi **đường mẫu** `/v1/assets/{id}`, không ghi mã tệp (đúng cách mọi đường khác đang ghi) — AC-CLN-01 và AC-CLN-10 kiểm đúng điều đó.
 - Thêm AC-CLN-11 (L): bước E dùng thư mục đứng thay Thùng rác, nên lời gọi Thùng rác thật của Windows phải có một lần kiểm riêng trên bản cài.
+
+
+## 8. Thay đổi so với R2 (07/12, trước khi cài bản thử)
+- Nhật ký lời gọi ghi **tên ứng dụng đã kết nối** (kết nối không cần khoá) y như ghi tên khoá. Trước đó dòng của một ứng dụng đã kết nối hiện “—”, nên AC-CLN-11 (“dòng DELETE 200 mang tên ứng dụng”) không thể đạt với đúng loại ứng dụng đã tạo ra các tệp thử. Sửa ở một câu hỏi kho (tên lấy từ khoá hoặc từ ứng dụng); bài kiểm: `desktop/test/oauth.test.ts` “the request log names the connected app…”. Không đổi AC nào.
