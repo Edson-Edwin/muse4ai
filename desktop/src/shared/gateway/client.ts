@@ -63,8 +63,9 @@ export class GatewayError extends Error {
 
 /**
  * What a connect saw while it woke the account's machine: the states Muse reported in the order they first appeared,
- * how long the wait took and how many times the socket was tried while Muse said UNKNOWN. Diagnostics only — it is
- * what the log shows when a cold start is slow, and it carries nothing about the account.
+ * how long the wait took and how many times the socket was tried while Muse said UNKNOWN (0: the first socket, sent
+ * along with the wake, opened by itself — slowly). Diagnostics only — it is what the log shows when a cold start is
+ * slow, and it carries nothing about the account.
  */
 export interface WakeTrace {
   states: string[];
@@ -81,6 +82,9 @@ export const SOCKET_OPEN_MS = 30_000;
  * and Thử B before the wake even began).
  */
 export const VM_UNSURE_SOCKET_MS = 15_000;
+/** A machine that is up takes the socket and the handshake in a second or two; one that needed this long was waking. */
+export const VM_SLOW_OPEN_MS = 5_000;
+type Connected = { vmState: string | null; woke: boolean; wake?: WakeTrace };
 const stateLabel = (v: unknown): string => (typeof v === "string" && v ? v.slice(0, 30) : "(none)");
 
 interface Stream {
@@ -127,6 +131,8 @@ export class GatewayClient {
   private handshakeWaiter: ((m: Uint8Array) => void) | null = null;
   /** When this connect sent a wake along with its first try (state UNKNOWN); null when it did not. */
   private earlyWakeAt: number | null = null;
+  /** The connect running now. */
+  private connecting: Promise<Connected> | null = null;
 
   constructor(private env: GatewayEnv) {}
 
@@ -139,8 +145,34 @@ export class GatewayClient {
    * is retried once after a wake request; so is a handshake that got no answer when the wake was sent along with the
    * first try (state UNKNOWN), because a machine that is still waking can take the socket and stay silent.
    * Throws GatewayError(connect_failed).
+   *
+   * One connect runs at a time: a connect begins by closing the socket, so a second caller that started its own (the
+   * health probe 60 s after the app opened, while a job was still connecting) cut the first one off and the two kept
+   * closing each other's sockets. The second caller waits and takes the first one's connection; only when that one
+   * failed does it try for itself, afterwards.
    */
-  async connect(opts: { wake?: boolean } = {}): Promise<{ vmState: string | null; woke: boolean; wake?: WakeTrace }> {
+  async connect(opts: { wake?: boolean } = {}): Promise<Connected> {
+    const before = this.connecting;
+    const run = (async () => {
+      if (before) {
+        try {
+          const r = await before;
+          if (this.isOpen()) return r;
+        } catch {
+          /* that caller has its error; this one tries for itself */
+        }
+      }
+      return this.connectAlone(opts);
+    })();
+    this.connecting = run;
+    try {
+      return await run;
+    } finally {
+      if (this.connecting === run) this.connecting = null;
+    }
+  }
+
+  private async connectAlone(opts: { wake?: boolean }): Promise<Connected> {
     const allowWake = opts.wake !== false;
     this.earlyWakeAt = null;
     try {
@@ -216,7 +248,7 @@ export class GatewayClient {
   }
 
   /** `allowWake` false (the background watch): a sleeping machine is left asleep and the connect fails as step `asleep`. */
-  private async connectOnce(forceWake: boolean, allowWake = true): Promise<{ vmState: string | null; woke: boolean; wake?: WakeTrace }> {
+  private async connectOnce(forceWake: boolean, allowWake = true): Promise<Connected> {
     this.close();
     const s = await this.readSession();
     // No HTTP answer at all: the account's network path (its proxy) is down — not a Muse decision about the session
@@ -254,7 +286,11 @@ export class GatewayClient {
       this.earlyWakeAt = this.env.now();
       void this.sendWake(vm, 0);
     }
+    const t0 = this.env.now();
     await this.open(info, endpoint, vm, unsure ? VM_UNSURE_SOCKET_MS : SOCKET_OPEN_MS);
+    const took = this.env.now() - t0;
+    // The first socket opened, but slowly: the machine was waking. Without a trace the log would show nothing here.
+    if (unsure && took >= VM_SLOW_OPEN_MS) return { vmState: vmState(info), woke: true, wake: { states: [stateLabel(info.vm_state)], ms: took, tries: 0 } };
     return { vmState: vmState(info), woke: false };
   }
 

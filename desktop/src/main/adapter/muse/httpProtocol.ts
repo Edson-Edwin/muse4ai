@@ -3,6 +3,8 @@
 
 /** Light same-origin page the channel client runs in (no Muse UI, no page scripts). Research §7.4. */
 export const GW_PAGE_URL = "https://muse.ai/robots.txt";
+/** The origin that page must really have: every request of the channel is made from it. */
+export const GW_ORIGIN = new URL(GW_PAGE_URL).origin;
 /** The gateway host the channel connects to: its proxy resolution must never be DIRECT (R96). */
 export const GW_PROXY_CHECK_URL = "https://hatch.metaaivm.com/";
 /** Node id sent with each chat turn (the web app sends its own; any stable value is accepted). */

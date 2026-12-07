@@ -631,6 +631,12 @@ export class EmployeeService {
       // A periodic backup that found the channel closed did not fail: it simply did not run (AC-PRF-06e).
       const skipped = o.wake === false && err instanceof MuseFilesError && err.code === "channel";
       if (!skipped && d.code !== "cancelled" && this.store.getEmployee(id)) this.store.updateEmployee(id, { syncError: d.message, syncErrorAt: this.now() }, this.now());
+      // The caller gets the app's one sentence; why the channel or Muse failed is only here. Without this line a backup
+      // that kept failing left nothing to look at (Thử B, 06/12). File names and error texts only, never contents.
+      if (!skipped && d.code !== "cancelled") {
+        const m = err instanceof MuseFilesError ? err : null;
+        this.host.log("warn", "employee", "backup failed", { id, code: d.code, path: d.path, reason: m?.reason ?? null, status: m?.status ?? null, detail: m?.detail ? m.detail.slice(0, 200) : null, error: d.code === "internal" ? String((err as Error)?.stack ?? err).slice(0, 600) : d.message });
+      }
       throw asCommand(err);
     } finally {
       release?.();

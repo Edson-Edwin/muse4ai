@@ -566,7 +566,9 @@ export class AccountManager implements AccountUi {
       try {
         await win.webContents.loadURL(GW_PAGE_URL);
       } catch (e) {
-        // A non-2xx static page still gives the origin; only a navigation that never committed is fatal.
+        // A non-2xx static page still gives the origin; only a navigation that never committed is fatal here. A load
+        // that failed on the network also "commits" (Chromium's error page under this address): the channel checks
+        // the page's real origin before every connect and throws such a page away (ElectronHttpChannel.ensurePage).
         if (!win.webContents.getURL().startsWith("https://")) {
           this.channelWindows.delete(accountId);
           if (!win.isDestroyed()) win.destroy();

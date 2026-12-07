@@ -5,7 +5,8 @@ import { PFS_OP_BUDGET_MS, type PfsOp, type PfsReply } from "../../../shared/gat
 import { FS_REQUEST_TIMEOUT_MS, uploadTarget, uploadToWorkspace, type FsOp } from "../../../shared/gateway/upload";
 import { stripAttachmentMarkers, type GwHistory, type GwSessionState } from "../../../shared/gateway/events";
 import { HTTP_PAGE_UNLOAD_MS, type HttpReason } from "../../../shared/execution";
-import { GW_CONNECT_TIMEOUT_MS, GW_FETCH_PARALLEL, GW_FETCH_TIMEOUT_MS, GW_FILE_HEAD_TIMEOUT_MS, GW_FILE_PIECE_WAIT_MS, GW_HISTORY_LIMIT, GW_JSON_TIMEOUT_MS, GW_SESSION_LIST_LIMIT, GW_NODE_ID, GW_PROXY_CHECK_URL, isDirect, classifyGatewaySignal, type GatewaySignal } from "./httpProtocol";
+import { MUSE_UNREACHABLE } from "../../../shared/gateway/client";
+import { GW_ORIGIN, GW_CONNECT_TIMEOUT_MS, GW_FETCH_PARALLEL, GW_FETCH_TIMEOUT_MS, GW_FILE_HEAD_TIMEOUT_MS, GW_FILE_PIECE_WAIT_MS, GW_HISTORY_LIMIT, GW_JSON_TIMEOUT_MS, GW_SESSION_LIST_LIMIT, GW_NODE_ID, GW_PROXY_CHECK_URL, isDirect, classifyGatewaySignal, type GatewaySignal } from "./httpProtocol";
 
 // Build 2.0 R94–R96 — main-process side of one account's direct channel. The client itself runs inside the account's
 // hidden light page (src/page/gatewayPage.ts); this class only calls its pull API and checks every reply against the
@@ -135,6 +136,29 @@ export class ElectronHttpChannel implements HttpChannel {
       this.page = null;
       this.open = false;
       throw new ChannelError("Trang kênh trực tiếp không phản hồi", "connect_failed");
+    }
+    if (!this.open || !installed) {
+      // The page must really be Muse's. A first load that failed on the network (a proxy hiccup while the app was
+      // starting) leaves Chromium's error page under the address that was asked for; the client installs there like
+      // anywhere, every request it makes fails as "no answer", and nothing ever replaced the page: the account's
+      // channel stayed dead until the app was restarted (Thử B, 06/12). Such a page is thrown away, so the next
+      // attempt of the reconnect ladder loads a fresh one.
+      let origin: unknown = null;
+      try {
+        origin = await p.eval<string>("location.origin", 5_000);
+      } catch {
+        /* a page that cannot say where it is is not Muse's either */
+      }
+      if (origin !== GW_ORIGIN) {
+        this.page = null;
+        this.open = false;
+        try {
+          p.destroy();
+        } catch {
+          /* already gone */
+        }
+        throw new ChannelError(MUSE_UNREACHABLE, "connect_failed");
+      }
     }
     if (!installed) {
       this.open = false;

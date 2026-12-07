@@ -279,6 +279,7 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
   const page = (answers: Record<string, unknown>, proxy = "PROXY 10.0.0.1:8080"): ChannelPage => ({
     eval: async <T,>(code: string) => {
       if (code.startsWith("typeof window.__msg")) return true as T;
+          if (code === "location.origin") return "https://muse.ai" as T;
       for (const [k, v] of Object.entries(answers)) if (code.includes(`__msg.${k}(`)) return v as T;
       return undefined as T;
     },
@@ -300,6 +301,65 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
     const direct = new ElectronHttpChannel({ openPage: async () => page({ connect: { ok: true, vmState: null } }, "DIRECT"), script: () => "" });
     await expect(direct.connect()).rejects.toBeInstanceOf(ChannelError);
     await expect(direct.connect()).rejects.toMatchObject({ reason: "proxy" });
+  });
+
+  it("a channel page that is Chromium's error page (its first load failed on the network) is thrown away; the next attempt loads a fresh one and connects (Thử B 06/12: dead until the app was restarted)", async () => {
+    let opened = 0;
+    let destroyed = 0;
+    const connects: number[] = [];
+    const ch = new ElectronHttpChannel({
+      openPage: async () => {
+        const n = ++opened;
+        return {
+          eval: async <T,>(code: string) => {
+            // The client is installed on the error page too — that is what kept it alive.
+            if (code.startsWith("typeof window.__msg")) return true as T;
+            if (code === "location.origin") return (n === 1 ? "chrome-error://chromewebdata" : "https://muse.ai") as T;
+            if (code.includes("__msg.connect(")) {
+              connects.push(n);
+              return (n === 1 ? { ok: false, reason: "connect_failed", step: "network", status: 0, message: "Không kết nối được tới Muse qua mạng/proxy của tài khoản" } : { ok: true, vmState: null }) as T;
+            }
+            return undefined as T;
+          },
+          resolveProxy: async () => "PROXY 10.0.0.1:8080",
+          memoryBytes: () => null,
+          destroy: () => void destroyed++,
+        };
+      },
+      script: () => "",
+    });
+    await expect(ch.connect()).rejects.toMatchObject({ reason: "connect_failed", message: "Không kết nối được tới Muse qua mạng/proxy của tài khoản" });
+    // Nothing was asked of the dead page, and it is gone.
+    expect([connects, destroyed, ch.hasPage(), ch.isOpen()]).toEqual([[], 1, false, false]);
+    expect(await ch.probe()).toMatchObject({ ok: false });
+    expect(opened).toBe(2); // the probe opened the fresh page; its own probe() call has no fake answer here
+    await ch.connect();
+    expect([opened, connects, ch.isOpen(), destroyed]).toEqual([2, [2], true, 1]);
+
+    // Through the reconnect ladder one call is enough: attempt 1 drops the page, attempt 2 connects.
+    opened = 0;
+    const logs: unknown[][] = [];
+    const again = new ElectronHttpChannel({
+      openPage: async () => {
+        const n = ++opened;
+        return {
+          eval: async <T,>(code: string) => {
+            if (code.startsWith("typeof window.__msg")) return true as T;
+            if (code === "location.origin") return (n === 1 ? "null" : "https://muse.ai") as T;
+            if (code.includes("__msg.connect(")) return { ok: true, vmState: null } as T;
+            return undefined as T;
+          },
+          resolveProxy: async () => "PROXY 10.0.0.1:8080",
+          memoryBytes: () => null,
+          destroy: () => undefined,
+        };
+      },
+      script: () => "",
+    });
+    const m = new ExecutionManager({ channelFor: () => again, now: () => Date.now(), log: (...a) => void logs.push(a), changed: () => undefined, switchedToUi: () => undefined, incompatible: () => undefined, httpEnabled: () => true, timings: { reconnectDelaysMs: [1, 1, 1] } });
+    await m.ensureConnected("acc-9");
+    expect([opened, again.isOpen()]).toEqual([2, true]);
+    expect(logs).toContainEqual(["info", "path", "gw.reconnect", { id: "acc-9", attempt: 1 }]);
   });
 
   it("the wake trace of a connect — successful or not — reaches the log through the checked page reply; an oversized trace is a protocol mismatch", async () => {
@@ -339,6 +399,7 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
       openPage: async () => ({
         eval: async <T,>(code: string) => {
           if (code.startsWith("typeof window.__msg")) return true as T;
+          if (code === "location.origin") return "https://muse.ai" as T;
           if (code.includes("__msg.connect(")) return { ok: true, vmState: null } as T;
           if (code.includes("__msg.fileStart(")) {
             live++;
@@ -386,6 +447,7 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
       openPage: async () => ({
         eval: async <T,>(code: string) => {
           if (code.startsWith("typeof window.__msg")) return true as T;
+          if (code === "location.origin") return "https://muse.ai" as T;
           if (code.includes("__msg.state()")) return { installed: true, open: socketOpen, openedAt: null, closedCode: socketOpen ? null : 1006, errors: 0 } as T;
           if (code.includes("__msg.connect(")) {
             connects++;
@@ -430,6 +492,7 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
           return {
             eval: async <T,>(code: string) => {
               if (code.startsWith("typeof window.__msg")) return true as T;
+          if (code === "location.origin") return "https://muse.ai" as T;
               if (code.includes("__msg.connect(")) return { ok: true, vmState: null } as T;
               if (code.includes("__msg.close()")) {
                 socketCloses++;
@@ -562,6 +625,40 @@ describe("Build 2.0 AC-GW-09 — every page reply is schema-checked", () => {
       expect(seen[0]).toBe(SOCKET_OPEN_MS);
       expect(calls.some((x) => x.url === "/api/hatch/vm/wake")).toBe(false);
       expect(calls.filter((x) => x.url === "socket")).toHaveLength(1);
+    });
+    it("two callers at once (the health probe while a job connects) share one connect: one session read, one socket, both get the connection", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fakeGateway({ handler: () => undefined, vmStates: ["RUNNING"], calls }));
+      const [a, b, third] = await Promise.all([c.connect(), c.connect({ wake: false }), c.connect()]);
+      expect(a).toEqual({ vmState: "RUNNING", woke: false });
+      expect([b, third]).toEqual([a, a]);
+      expect(c.isOpen()).toBe(true);
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(1);
+      expect(calls.filter((x) => x.url.startsWith("/api/session"))).toHaveLength(1);
+      // Afterwards a new connect is a new connect.
+      await c.connect();
+      expect(calls.filter((x) => x.url === "socket")).toHaveLength(2);
+    });
+    it("a caller that waited for a connect that failed tries for itself afterwards", async () => {
+      const calls: { url: string; body?: string }[] = [];
+      const c = new GatewayClient(fakeGateway({ handler: () => undefined, vmStates: ["DISABLED", "RUNNING"], calls }));
+      const [first, second] = await Promise.allSettled([c.connect(), c.connect()]);
+      expect(first).toMatchObject({ status: "rejected", reason: { detail: { step: "disabled" } } });
+      expect(second).toMatchObject({ status: "fulfilled", value: { vmState: "RUNNING", woke: false } });
+      expect(c.isOpen()).toBe(true);
+      expect(calls.map((x) => x.url.split("?")[0])).toEqual(["/api/session", "/api/session", "/api/hatch/token", "/api/hatch/noise-notary-token", "socket"]);
+    });
+    it("UNKNOWN whose first socket opens by itself but slowly (the machine was waking) says so — woke, how long, no extra tries — so the log can explain a slow cold start; under 5 s it is an ordinary connect", async () => {
+      const slowed = (ms: number) => {
+        const env = fakeGateway({ handler: () => undefined, vmStates: ["UNKNOWN"] });
+        let t = 0;
+        env.now = () => t;
+        const open = env.openSocket;
+        env.openSocket = (u) => ((t += ms), open(u));
+        return new GatewayClient(env);
+      };
+      expect(await slowed(8_000).connect()).toEqual({ vmState: "UNKNOWN", woke: true, wake: { states: ["UNKNOWN"], ms: 8_000, tries: 0 } });
+      expect(await slowed(3_000).connect()).toEqual({ vmState: "UNKNOWN", woke: false });
     });
     it("vmConnectFirst: running states, a missing state and UNKNOWN only", () => {
       for (const s of [undefined, "", "RUNNING", "live", "ready", "UNKNOWN", "unknown"]) expect(vmConnectFirst(s)).toBe(true);
