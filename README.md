@@ -20,8 +20,8 @@ with no cloud middleman and no per-seat fee.
 ![MIT licensed](https://img.shields.io/badge/license-MIT-2D664D?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-1A50D7?style=flat-square)
 ![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-5F5A52?style=flat-square)
-![1228 tests](https://img.shields.io/badge/tests-1228-2D664D?style=flat-square)
-![v2.1.0-beta.1](https://img.shields.io/badge/version-2.1.0--beta.1-B4762B?style=flat-square)
+![1243 tests](https://img.shields.io/badge/tests-1243-2D664D?style=flat-square)
+![v2.1.0-beta.2](https://img.shields.io/badge/version-2.1.0--beta.2-B4762B?style=flat-square)
 
 </div>
 
@@ -189,6 +189,7 @@ Keys are scoped, rate-limited and individually revocable.
 | `POST /v1/jobs` with `kind:"chat"` | `muse_chat` |
 | `GET /v1/jobs` · `GET /v1/jobs/{id}` | `muse_list_jobs` · `muse_get_job` |
 | `POST /v1/jobs/{id}/cancel` | `muse_cancel_job` |
+| `DELETE /v1/assets/{id}` — move one of its own results to the PC's Recycle Bin | `muse_delete_output` |
 | `POST /v1/assets/{id}/extend` · `POST /v1/conversations/{id}/extend` | `muse_extend_video` · `muse_get_extend` |
 | `GET /v1/status` · `GET /v1/health` | `muse_status` |
 
@@ -207,7 +208,7 @@ For agents that prefer Markdown: [llms.txt](https://muse4ai.andrewbabo.com/llms.
 
 ```bash
 cd desktop
-npm test            # 1,228 tests
+npm test            # 1,243 tests
 npm run typecheck   # strict TypeScript
 npm run package:win # Windows ZIP + installer inputs
 npm run package:linux # Linux x64 tar.gz (experimental)
@@ -216,12 +217,13 @@ npm run package:linux # Linux x64 tar.gz (experimental)
 ## Quality checks
 
 Every push, and every Monday at 02:00 UTC, GitHub Actions re-runs the whole suite:
-**1,228 tests**, a type check, a dependency vulnerability scan, a secret scan across the
+**1,243 tests**, a type check, a dependency vulnerability scan, a secret scan across the
 full git history, and live checks against the public endpoints. If a weekly run fails,
 an issue is opened automatically.
 
 - Audit reports: [docs/audit/2026-12-06/report.md](docs/audit/2026-12-06/report.md) (Muse employees) · [docs/audit/2026-11-06.md](docs/audit/2026-11-06.md)
-- Build specs, plans and lab evidence: [docs/build-4.0/](docs/build-4.0/) (Muse employees, release checks) ·
+- Build specs, plans and lab evidence: [docs/build-4.1/](docs/build-4.1/) (agents discard their own results) ·
+  [docs/build-4.0/](docs/build-4.0/) (Muse employees, release checks) ·
   [docs/build-3.3/](docs/build-3.3/) (updates, rollback, uninstall) ·
   [docs/build-3.2/](docs/build-3.2/)
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md)
