@@ -79,6 +79,44 @@ Published 07/12/2026 02:05 UTC; everything below was read from `https://muse4ai.
 Run it again: `BASE=https://muse4ai.andrewbabo.com python3 web-check/live_guides_check.py` and
 `BASE=https://muse4ai.andrewbabo.com python3 web-check/dl_linux_check.py` (Python 3 with Playwright's Chromium).
 
+## Real images and videos on the installed release (after publishing)
+
+Run `m4-ep2`, 07/12/2026 02:54–03:17 UTC, on the same Windows install (2.1.0-beta.1, run #46's Setup EXE), through the
+REST API with an OAuth credential (read, generate, staff) and the two test accounts, called A and B here.
+
+- Two reference pictures uploaded (`POST /v1/references`, JPEG 1248×704): 201 each, and the SHA-256 the app states
+  equals the file that was sent.
+- Images: 7 of 7 succeeded, 2048×1152 WebP, 39–62 s each. Six were made from the two uploaded references
+  (`reference_ids`), one from another job's image (`reference_asset_id`). The six were queued within 10 s and ran at
+  the same time, three on each account.
+- Videos from those images (`reference_asset_id`): 9 of 9 succeeded, 1248×704 H.264 at 24 fps, 10.0 s, each with its
+  own sound track (AAC, mono, 24 kHz), 50–90 s each. Six were queued within 10 s and ran at the same time, three on
+  each account.
+- Every output was fetched through its signed link, with no key: HTTP 200, the right content type, the byte count and
+  the SHA-256 the job states — 16 of 16.
+- `GET /v1/assets/{id}/content` gave the same file with the token and 401 without it.
+- Read back afterwards: all 16 jobs `succeeded`, 0 unfinished jobs for the key. The last job on each account
+  succeeded (B 03:08, A 03:10); the accounts' own state was not read again after that.
+- The credential was then revoked (`POST /oauth/revoke`, 03:17 UTC): the same access token answered 401 and a refresh
+  answered 400 `invalid_grant`. The credential file was deleted.
+
+Nine videos for seven scenes: the first video of scene 5 put five framed pictures on the wall where the prompt asked
+for three. That is the model reading a prompt loosely, not an app error; two more were made with a stricter prompt
+and the second is the one used.
+
+The clips were cut into “Muse4AI Friends, episode 2 — The Little Backpack” (65.4 s, 1248×704, 31 211 016 bytes,
+SHA-256 `799cec30…`, kept in the owner's files, not in this repository). Picture and sound are only what Muse made;
+the title, the cross-fades, the closing line and the levelling of loudness were added with ffmpeg. Measured on the
+finished file: −14.6 LUFS integrated, true peak −1.5 dBTP, sound from 0 to 63.4 s (the last 2 s under the closing line
+are silent), and a speech-to-text pass over the sound found no words. The sound was checked by measurement only;
+nobody has listened to it yet.
+
+Still on the test machine: these 16 jobs with their files in the app's library, the 2 reference files, and the
+approved app entry of this run, now without a live token. The API has no route that deletes them.
+
+Files: `ep2/jobs.json` (every job), `ep2/cut-report.json` (how the film was cut and levelled), `ep2/sheet.jpg`
+(14 frames of the film).
+
 ## Found during release testing and fixed before this build
 
 - Accounts paused themselves with “3 errors in 15 minutes” when Muse reported a usable machine as `UNKNOWN`.
