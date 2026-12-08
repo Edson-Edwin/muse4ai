@@ -168,6 +168,8 @@ export const HOME = {
     "Research and learning project, non-commercial. Read Meta's terms before using Muse this way. Not affiliated with or sponsored by Meta.",
     "Dự án nghiên cứu và học tập, phi thương mại. Hãy đọc điều khoản của Meta trước khi dùng Muse theo cách này. Không liên kết hay được Meta bảo trợ.",
   ),
+  /** Heading for the three benefit cards; read by screen readers and the page outline, not shown. */
+  benefitsTitle: l("Why it's easy", "Vì sao dễ dùng"),
   benefits: [
     { title: l("Just ask", "Cứ nói là được"), body: l("Write like you'd message a colleague. Your assistant turns it into the right request for Muse.", "Viết như nhắn cho đồng nghiệp. Trợ lý tự biến nó thành yêu cầu đúng cho Muse.") },
     { title: l("It does the clicking", "Trợ lý bấm thay bạn"), body: l("Pictures, clips, answers from your documents — one after another, while you get on with your day.", "Ảnh, clip, câu trả lời từ tài liệu — làm lần lượt từng việc trong khi bạn làm việc khác.") },
