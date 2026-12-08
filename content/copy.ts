@@ -1,5 +1,6 @@
 import { FACTS } from "./facts";
 import type { L } from "./types";
+import { CLI_COMMAND_COUNT, HOME2, MCP_TOOL_COUNT, STAFF_TOOL_COUNT } from "./workforce";
 
 /**
  * Website page copy and interface words (R3-CNT). Kept in content/ so the same
@@ -11,6 +12,7 @@ const l = (en: string, vi: string): L => ({ en, vi });
 export const UI = {
   skip: l("Skip to content", "Bỏ qua tới nội dung"),
   nav: {
+    workforce: l("AI workforce", "Đội ngũ AI"),
     agents: l("AI agents", "AI agent"),
     useCases: l("Use cases", "Tình huống"),
     docs: l("Docs", "Tài liệu"),
@@ -145,9 +147,12 @@ export const UI = {
 };
 
 export const HOME = {
-  eyebrow: l("Free Windows app · works with your Muse account", "Ứng dụng Windows miễn phí · dùng tài khoản Muse của bạn"),
-  h1: l("Muse for AI agents", "Muse cho AI agent"),
-  lead: l(
+  /** 2.0 hero (Build 5.0): the promise plus the literal sentence; the wording lives in workforce.ts. */
+  eyebrow: HOME2.eyebrow,
+  h1: HOME2.h1,
+  lead: HOME2.lead,
+  /** The 1.0 promise, kept as the opening of the "still here" part of the page. */
+  classicLead: l(
     "Tell your AI assistant what you need in plain words. It drives Muse for you — pictures, short videos, research and more — and hands the finished files back. No code, no copy-pasting between tabs.",
     "Nói với trợ lý AI điều bạn cần bằng lời thường. Trợ lý sẽ điều khiển Muse giúp bạn — làm ảnh, video ngắn, tìm hiểu thông tin và hơn thế nữa — rồi trả lại tệp đã xong. Không cần code, không phải chép qua lại giữa các tab.",
   ),
@@ -251,7 +256,9 @@ export const HOME = {
   appLink: l("Explore the features", "Xem các tính năng"),
   honestTitle: l("Good to know before you start", "Cần biết trước khi bắt đầu"),
   honest: [
-    l("Muse4AI is free. Creating images and videos uses your own Muse account's usage limit.", "Muse4AI miễn phí. Việc tạo ảnh và video dùng hạn mức tài khoản Muse của bạn."),
+    l("Muse4AI is free. Images, videos and every answer an employee gives use your own Muse account's usage limit.", "Muse4AI miễn phí. Ảnh, video và mỗi câu trả lời của nhân viên đều dùng hạn mức tài khoản Muse của bạn."),
+    l("One employee works on one Muse account at a time, and the app runs while your computer is on. Your team is as large as the Muse accounts you own.", "Một nhân viên làm việc trên một tài khoản Muse tại một thời điểm, và app chạy khi máy bạn đang bật. Đội của bạn lớn tới đâu tuỳ số tài khoản Muse bạn có."),
+    l("Muse4AI 2.0 is in public beta. Windows is tested with real Muse; the Linux build is experimental.", "Muse4AI 2.0 đang ở bản beta công khai. Bản Windows đã kiểm với Muse thật; bản Linux là bản thử nghiệm."),
     l("Muse decides limits, verification and regions. The app pauses and tells you; it does not work around them.", "Muse quyết định hạn mức, xác minh và vùng hỗ trợ. App dừng lại và báo cho bạn, không tìm cách né."),
     l("Everything stays on your PC. The app has no Muse4AI account and sends nothing to its maker.", "Mọi thứ nằm trên máy bạn. App không có tài khoản Muse4AI và không gửi gì cho người làm ra nó."),
     l("Independent project, not affiliated with Meta or Muse. You are responsible for following Muse's terms.", "Dự án độc lập, không liên kết với Meta hay Muse. Bạn tự chịu trách nhiệm tuân theo điều khoản của Muse."),
@@ -273,9 +280,68 @@ export const HOME = {
 export const FEATURES = {
   h1: l("Everything Muse4AI does", "Muse4AI làm được gì"),
   lead: l(
-    "One Windows app that lets you and your AI agents use Muse with order and visibility: a place to create, a queue to follow, a library on your disk.",
-    "Một app Windows giúp bạn và AI agent dùng Muse có trật tự và dễ theo dõi: nơi tạo, hàng chờ để theo dõi, thư viện trên ổ đĩa.",
+    "One desktop app for two jobs: a team of AI employees that remember who they are, and a tidy way for you and your AI agents to make pictures, videos and answers with Muse.",
+    "Một app máy tính cho hai việc: một đội nhân viên AI nhớ được mình là ai, và một cách gọn gàng để bạn cùng AI agent tạo ảnh, video, câu trả lời bằng Muse.",
   ),
+  staffTitle: l("New in 2.0 — your AI workforce", "Mới ở bản 2.0 — đội ngũ AI của bạn"),
+  staffLead: l(
+    "Each Muse account can carry an employee: a lasting profile that takes tasks, keeps its memory and moves with you from account to account.",
+    "Mỗi tài khoản Muse có thể mang một nhân viên: một hồ sơ bền, nhận việc, giữ trí nhớ và theo bạn từ tài khoản này sang tài khoản khác.",
+  ),
+  staffLink: l("How the AI workforce works", "Đội ngũ AI hoạt động thế nào"),
+  staff: [
+    {
+      id: "employees",
+      title: l("AI employees", "Nhân viên AI"),
+      body: l(
+        "Turn a signed-in Muse account into a named employee. Its Identity, Soul and Memory are files you can read and edit, and every change is written to Muse, read back and compared.",
+        "Biến một tài khoản Muse đã đăng nhập thành một nhân viên có tên. Danh tính, Linh hồn và Trí nhớ của nó là các tệp bạn đọc, sửa được; mỗi thay đổi được ghi lên Muse, đọc lại và so khớp.",
+      ),
+      shot: "employees-team",
+      doc: "employees",
+    },
+    {
+      id: "tasks",
+      title: l("Tasks with codes", "Việc có mã"),
+      body: l(
+        `Give work in plain words and follow it by a code such as ${FACTS.staff.taskCodeExample}: the request, the answer, returned files and a full log. One employee works on up to ${FACTS.staff.concurrentMax} tasks at once.`,
+        `Giao việc bằng lời thường và theo dõi bằng mã như ${FACTS.staff.taskCodeExample}: yêu cầu, câu trả lời, tệp trả về và nhật ký đầy đủ. Một nhân viên làm tới ${FACTS.staff.concurrentMax} việc cùng lúc.`,
+      ),
+      shot: "task-detail",
+      doc: "tasks-and-codes",
+    },
+    {
+      id: "switch-account",
+      title: l("Switch the account, keep the employee", "Đổi tài khoản, giữ nguyên nhân viên"),
+      body: l(
+        `Move an employee to another Muse account of yours in ${FACTS.staff.swapSteps} checked steps, with a preview, retry and undo. The profile moves; old conversations and the usage limit stay with the old account.`,
+        `Chuyển nhân viên sang một tài khoản Muse khác của bạn qua ${FACTS.staff.swapSteps} bước có kiểm tra, có xem trước, thử lại và hoàn tác. Hồ sơ đi theo; hội thoại cũ và hạn mức ở lại tài khoản cũ.`,
+      ),
+      shot: "employee-swap",
+      doc: "switch-account",
+    },
+    {
+      id: "backups",
+      title: l("Backups and ZIP export", "Sao lưu và xuất ZIP"),
+      body: l(
+        `Every profile is copied to your computer after work ends; the app keeps the ${FACTS.staff.snapshotsKept} latest backups plus one a day for 30 days. Export an employee as a ZIP and import it on another computer.`,
+        `Mỗi hồ sơ được chép về máy bạn sau khi xong việc; app giữ ${FACTS.staff.snapshotsKept} bản sao lưu gần nhất, cộng mỗi ngày một bản trong 30 ngày. Xuất nhân viên thành ZIP rồi nhập ở máy khác.`,
+      ),
+      shot: "employee-swap-history",
+      doc: "employees",
+    },
+    {
+      id: "staff-api",
+      title: l("MCP, REST and CLI for the team", "MCP, REST và dòng lệnh cho cả đội"),
+      body: l(
+        `${STAFF_TOOL_COUNT} MCP tools, matching REST routes and the muse4ai command (${CLI_COMMAND_COUNT} commands) let your agents list employees, assign tasks and wait for answers. A “Manage employees” key is needed to change profiles or accounts.`,
+        `${STAFF_TOOL_COUNT} công cụ MCP, các đường REST tương ứng và lệnh muse4ai (${CLI_COMMAND_COUNT} lệnh) để agent xem nhân viên, giao việc và chờ câu trả lời. Muốn sửa hồ sơ hay tài khoản thì cần khoá “Quản lý nhân viên”.`,
+      ),
+      shot: "settings-api-staff",
+      doc: "employee-api",
+    },
+  ],
+  classicTitle: l("Everything from 1.0", "Mọi thứ của bản 1.0"),
   items: [
     {
       id: "studio",
@@ -325,8 +391,8 @@ export const FEATURES = {
       id: "agents",
       title: l("MCP and REST for agents", "MCP và REST cho agent"),
       body: l(
-        `Eight MCP tools and a REST API on your PC at port ${FACTS.apiDefaultPort}. Each agent gets its own key; status-only keys can watch without creating.`,
-        `Tám công cụ MCP và REST API trên máy bạn ở cổng ${FACTS.apiDefaultPort}. Mỗi agent có khoá riêng; khoá chỉ xem trạng thái thì không tạo được.`,
+        `${MCP_TOOL_COUNT} MCP tools and a REST API on your computer at port ${FACTS.apiDefaultPort}. Each agent gets its own key; status-only keys can watch without creating.`,
+        `${MCP_TOOL_COUNT} công cụ MCP và REST API trên máy bạn ở cổng ${FACTS.apiDefaultPort}. Mỗi agent có khoá riêng; khoá chỉ xem trạng thái thì không tạo được.`,
       ),
       shot: "settings-api",
       doc: "connect-overview",
@@ -357,8 +423,8 @@ export const FEATURES = {
 export const HOW = {
   h1: l("How Muse4AI works", "Muse4AI hoạt động thế nào"),
   lead: l(
-    "Three parts, all of them yours: your AI agent, the Muse4AI app on your Windows PC, and your Muse account.",
-    "Ba phần, đều là của bạn: AI agent, app Muse4AI trên máy Windows và tài khoản Muse của bạn.",
+    "Three parts, all of them yours: your AI agent, the Muse4AI app on your computer, and your Muse account.",
+    "Ba phần, đều là của bạn: AI agent, app Muse4AI trên máy bạn và tài khoản Muse của bạn.",
   ),
   parts: [
     {
@@ -383,8 +449,53 @@ export const HOW = {
       ),
     },
   ],
+  staffTitle: l("And when the work goes to an employee", "Còn khi việc được giao cho nhân viên"),
+  staffLead: l(
+    "A task follows the same road, with two differences: it goes to one named employee instead of any ready account, and the answer is written with that employee's identity, memory and skills.",
+    "Một việc cũng đi con đường ấy, chỉ khác hai điểm: nó đến đúng một nhân viên có tên chứ không phải tài khoản nào đang rảnh, và câu trả lời được viết bằng danh tính, trí nhớ, kỹ năng của nhân viên đó.",
+  ),
+  staffLink: l("See the AI workforce", "Xem đội ngũ AI"),
+  lifecycleTitle: l("The life of an employee", "Vòng đời của một nhân viên"),
+  lifecycle: [
+    {
+      title: l("Create", "Tạo"),
+      body: l(
+        "Pick a signed-in Muse account and give the employee a name, an identity, a way of working and things to remember. The app writes the profile to that account and reads it back to check it.",
+        "Chọn một tài khoản Muse đã đăng nhập rồi đặt tên, danh tính, cách làm việc và những điều cần nhớ cho nhân viên. App ghi hồ sơ lên tài khoản đó và đọc lại để kiểm tra.",
+      ),
+    },
+    {
+      title: l("Assign", "Giao việc"),
+      body: l(
+        `You, or an agent with its own key, give work to @${FACTS.staff.sampleHandle} in plain words. The task gets a code such as ${FACTS.staff.taskCodeExample} and joins that employee's line; up to ${FACTS.staff.concurrentMax} run at once.`,
+        `Bạn, hoặc một agent có khoá riêng, giao việc cho @${FACTS.staff.sampleHandle} bằng lời thường. Việc nhận một mã như ${FACTS.staff.taskCodeExample} và vào hàng của nhân viên đó; tối đa ${FACTS.staff.concurrentMax} việc chạy cùng lúc.`,
+      ),
+    },
+    {
+      title: l("Answer", "Trả lời"),
+      body: l(
+        "Muse answers under that account, using the employee's profile. The text and any files Muse returns are saved with the task on your computer, where you can reply to refine it.",
+        "Muse trả lời bằng tài khoản đó, dựa trên hồ sơ của nhân viên. Phần chữ và các tệp Muse trả lại được lưu cùng việc trên máy bạn; bạn nhắn tiếp ngay tại đó để chỉnh sửa.",
+      ),
+    },
+    {
+      title: l("Back up", "Sao lưu"),
+      body: l(
+        `After work ends the app copies the profile to your computer and keeps the ${FACTS.staff.snapshotsKept} latest backups plus one a day for 30 days.`,
+        `Sau khi xong việc, app chép hồ sơ về máy bạn và giữ ${FACTS.staff.snapshotsKept} bản sao lưu gần nhất, cộng mỗi ngày một bản trong 30 ngày.`,
+      ),
+    },
+    {
+      title: l("Switch account", "Đổi tài khoản"),
+      body: l(
+        `When an account is signed out, move the employee to another Muse account of yours in ${FACTS.staff.swapSteps} checked steps. The profile goes along; old conversations and the usage limit stay with the old account.`,
+        `Khi một tài khoản bị đăng xuất, bạn chuyển nhân viên sang một tài khoản Muse khác của mình qua ${FACTS.staff.swapSteps} bước có kiểm tra. Hồ sơ đi theo; hội thoại cũ và hạn mức ở lại tài khoản cũ.`,
+      ),
+    },
+  ],
   dataTitle: l("Where your data lives", "Dữ liệu của bạn nằm ở đâu"),
   data: [
+    l("An employee's profile lives on its Muse account while attached; a checked backup of it, the task history and the account change history stay on your computer.", "Hồ sơ nhân viên nằm trên tài khoản Muse khi đang gắn; bản sao lưu đã kiểm, lịch sử việc và lịch sử đổi tài khoản nằm trên máy bạn."),
     l(`Accounts, settings, the Queue and Library records stay in ${FACTS.dataDir} on your PC.`, `Tài khoản, cài đặt, Hàng chờ và thông tin Thư viện nằm ở ${FACTS.dataDir} trên máy bạn.`),
     l("Finished files go to the library folder you choose.", "Tệp hoàn chỉnh nằm trong thư mục thư viện bạn chọn."),
     l("You sign in to Muse yourself; the app keeps the session, not your password.", "Bạn tự đăng nhập Muse; app giữ phiên đăng nhập, không giữ mật khẩu."),
@@ -404,9 +515,17 @@ export const HOW = {
 export const DOWNLOAD = {
   h1: l("Download Muse4AI for Windows", "Tải Muse4AI cho Windows"),
   lead: l(
-    "Free app for Windows 10 and 11 (64-bit). Your data stays on your PC and is kept when you update.",
-    "App miễn phí cho Windows 10 và 11 (64-bit). Dữ liệu nằm trên máy bạn và được giữ khi cập nhật.",
+    "Free, open-source app for Windows 10 and 11 (64-bit), with an experimental Linux build. Your data stays on your computer and is kept when you update.",
+    "App miễn phí, mã nguồn mở cho Windows 10 và 11 (64-bit), kèm bản Linux thử nghiệm. Dữ liệu nằm trên máy bạn và được giữ khi cập nhật.",
   ),
+  windowsTitle: l("Windows 10 and 11 (64-bit)", "Windows 10 và 11 (64-bit)"),
+  betaBadge: l("Public beta", "Bản beta công khai"),
+  betaNote: l(
+    "Muse4AI 2.0 is in public beta: the Windows build is tested with real Muse, and things can still change between versions. Your data is kept when you update.",
+    "Muse4AI 2.0 đang ở bản beta công khai: bản Windows đã kiểm với Muse thật, và giữa các phiên bản vẫn có thể còn thay đổi. Dữ liệu của bạn được giữ khi cập nhật.",
+  ),
+  verify: l("Verify the download (for technical users)", "Kiểm tra file tải về (dành cho người rành kỹ thuật)"),
+  firstTeam: l("Create your first AI employee", "Tạo nhân viên AI đầu tiên"),
   privateTitle: l("Private beta for now", "Hiện là bản beta riêng"),
   privateBody: l(
     "The current version is shared privately while testing continues. A public download link will appear on this page; there is no other official download.",
@@ -454,13 +573,29 @@ export const DOWNLOAD = {
 export const ABOUT = {
   h1: l("Made by Andrew Babo", "Made by Andrew Babo"),
   lead: l(
-    "Muse4AI is a free, non-commercial portfolio project by Andrew Babo: a bridge that lets the AI agents people already use work with Muse in an orderly, visible way.",
-    "Muse4AI là dự án portfolio miễn phí, phi thương mại của Andrew Babo: một cây cầu để các AI agent mọi người đang dùng làm việc với Muse một cách có trật tự, dễ theo dõi.",
+    "Muse4AI is a free, non-commercial portfolio project by Andrew Babo: an open-source desktop app that gives your Muse accounts lasting AI employees, and lets the AI agents people already use work with Muse in an orderly, visible way.",
+    "Muse4AI là dự án portfolio miễn phí, phi thương mại của Andrew Babo: một app máy tính mã nguồn mở cho các tài khoản Muse của bạn những nhân viên AI bền lâu, và để các AI agent mọi người đang dùng làm việc với Muse một cách có trật tự, dễ theo dõi.",
   ),
+  vision: l("The idea behind 2.0: a one-person company", "Ý tưởng phía sau bản 2.0: công ty một người"),
+  visionBody: [
+    l(
+      "One person with a clear idea should be able to brief a small team of AI employees the way they would brief colleagues: by name, in plain words, with work they can follow from start to finish.",
+      "Một người có ý tưởng rõ ràng nên giao việc được cho một đội nhân viên AI nhỏ như giao cho đồng nghiệp: gọi bằng tên, nói bằng lời thường, và theo dõi được việc từ đầu đến cuối.",
+    ),
+    l(
+      "That team should not disappear when an account is signed out. So in Muse4AI an employee is a profile you own — identity, memory and skills, backed up on your computer — that can move to another of your Muse accounts.",
+      "Đội ngũ ấy không nên biến mất khi một tài khoản bị đăng xuất. Vì vậy trong Muse4AI, nhân viên là một hồ sơ thuộc về bạn — danh tính, trí nhớ và kỹ năng, được sao lưu trên máy bạn — và chuyển được sang một tài khoản Muse khác của bạn.",
+    ),
+    l(
+      "It is a research project, not a company in a box. Employees work while your computer is on, within Muse's own limits, and the judgement, the checking and the responsibility stay with you.",
+      "Đây là một dự án nghiên cứu, không phải một công ty đóng hộp sẵn. Nhân viên làm việc khi máy bạn đang bật, trong đúng giới hạn của Muse, còn phần cân nhắc, kiểm tra và chịu trách nhiệm vẫn là của bạn.",
+    ),
+  ],
+  visionLink: l("See the AI workforce", "Xem đội ngũ AI"),
   why: l("Why it exists", "Vì sao có dự án này"),
   whyBody: l(
-    "AI agents are good at planning work but cannot use Muse on their own. Muse4AI gives them one clear door — on your PC, with your account, with every job in sight.",
-    "AI agent giỏi lên kế hoạch nhưng không tự dùng Muse được. Muse4AI cho agent một cánh cửa rõ ràng — trên máy bạn, bằng tài khoản của bạn, mọi việc đều nhìn thấy.",
+    "AI agents are good at planning work but cannot use Muse on their own, and a Muse account on its own forgets who it was working as. Muse4AI gives agents one clear door and gives each account a lasting employee — on your PC, with your account, with every job in sight.",
+    "AI agent giỏi lên kế hoạch nhưng không tự dùng Muse được, còn một tài khoản Muse đứng riêng thì không nhớ mình đang đóng vai ai. Muse4AI cho agent một cánh cửa rõ ràng và cho mỗi tài khoản một nhân viên bền lâu — trên máy bạn, bằng tài khoản của bạn, mọi việc đều nhìn thấy.",
   ),
   principles: l("How it is built", "Được làm theo nguyên tắc nào"),
   principleList: [
@@ -562,14 +697,58 @@ export const OSS = {
 export const CHANGELOG = {
   h1: l("What's new", "Có gì mới"),
   lead: l("Changes in each Muse4AI version, in plain words.", "Thay đổi của từng phiên bản Muse4AI, viết dễ hiểu."),
+  v2Title: l("What Muse4AI 2.0 includes", "Muse4AI 2.0 gồm những gì"),
+  v2Lead: l(
+    "2.0 is the name of the product generation that adds AI employees. It ships in app versions 2.1.0-beta.1 and later; the versions numbered 2.0.0-beta below belong to the earlier generation, which this site calls 1.0.",
+    "2.0 là tên của thế hệ sản phẩm có thêm nhân viên AI. Thế hệ này nằm trong các phiên bản app từ 2.1.0-beta.1 trở đi; những phiên bản mang số 2.0.0-beta bên dưới thuộc thế hệ trước, được website này gọi là 1.0.",
+  ),
+  v2Items: [
+    l(
+      "AI employees: a named profile with Identity, Soul, Memory and skills on one of your Muse accounts.",
+      "Nhân viên AI: một hồ sơ có tên, gồm Danh tính, Linh hồn, Trí nhớ và kỹ năng, nằm trên một tài khoản Muse của bạn.",
+    ),
+    l(
+      `Tasks with codes such as ${FACTS.staff.taskCodeExample}, with follow-ups, returned files and a log; one employee works on up to ${FACTS.staff.concurrentMax} at once.`,
+      `Việc có mã như ${FACTS.staff.taskCodeExample}, có nhắn tiếp, tệp trả về và nhật ký; một nhân viên làm tới ${FACTS.staff.concurrentMax} việc cùng lúc.`,
+    ),
+    l(
+      `Switch account in ${FACTS.staff.swapSteps} checked steps, with a preview, retry and undo.`,
+      `Đổi tài khoản qua ${FACTS.staff.swapSteps} bước có kiểm tra, có xem trước, thử lại và hoàn tác.`,
+    ),
+    l(
+      `Backups on your computer (the ${FACTS.staff.snapshotsKept} latest plus one a day for 30 days), restore, and ZIP export and import.`,
+      `Sao lưu trên máy bạn (${FACTS.staff.snapshotsKept} bản gần nhất, cộng mỗi ngày một bản trong 30 ngày), khôi phục, xuất và nhập bằng tệp ZIP.`,
+    ),
+    l(
+      `For agents: ${STAFF_TOOL_COUNT} more MCP tools (${MCP_TOOL_COUNT} in total), matching REST routes, the muse4ai command line with ${CLI_COMMAND_COUNT} commands, and a separate “Manage employees” permission.`,
+      `Cho agent: thêm ${STAFF_TOOL_COUNT} công cụ MCP (tổng cộng ${MCP_TOOL_COUNT}), các đường REST tương ứng, dòng lệnh muse4ai với ${CLI_COMMAND_COUNT} lệnh, và một quyền “Quản lý nhân viên” riêng.`,
+    ),
+    l(
+      "An experimental Linux build, next to the Windows build tested with real Muse.",
+      "Một bản Linux thử nghiệm, bên cạnh bản Windows đã kiểm với Muse thật.",
+    ),
+    l(
+      "Everything from 1.0 is still here: Studio, the Queue with pictures, Batches, the Library, several Muse accounts and remote access.",
+      "Mọi thứ của bản 1.0 vẫn còn: Studio, Hàng chờ có hình, Hàng loạt, Thư viện, nhiều tài khoản Muse và truy cập từ xa.",
+    ),
+  ],
+  v2Link: l("See the AI workforce", "Xem đội ngũ AI"),
+  versions: l("Version by version", "Từng phiên bản"),
 };
 
 export const DOCS_HUB = {
   h1: l("Muse4AI guide, A to Z", "Hướng dẫn Muse4AI từ A đến Z"),
   lead: l(
-    "Step-by-step guides with real screenshots, written for everyone — from installing the app to connecting your AI agent.",
-    "Hướng dẫn từng bước kèm ảnh thật, viết cho mọi người — từ cài app đến kết nối AI agent.",
+    "Step-by-step guides with real screenshots, written for everyone — from installing the app and creating your first AI employee to connecting your AI agent.",
+    "Hướng dẫn từng bước kèm ảnh thật, viết cho mọi người — từ cài app, tạo nhân viên AI đầu tiên đến kết nối AI agent.",
   ),
+  teamTitle: l("New in 2.0: your AI employees", "Mới ở bản 2.0: nhân viên AI của bạn"),
+  teamBody: l(
+    "Five guides take you from the first employee to an agent that runs the team: create an employee, assign tasks and follow their codes, switch its account, connect an agent and use the command line.",
+    "Năm bài đưa bạn đi từ nhân viên đầu tiên tới một agent điều hành cả đội: tạo nhân viên, giao việc và theo dõi bằng mã, đổi tài khoản, kết nối agent và dùng dòng lệnh.",
+  ),
+  teamDocs: ["employees", "tasks-and-codes", "switch-account", "employee-api", "cli"],
+  teamLink: l("What an AI workforce is", "Đội ngũ AI là gì"),
   forAgents: l("For AI agents", "Cho AI agent"),
   forAgentsBody: l(
     "Agents can read every guide as Markdown, or start from llms.txt. The Muse4AI skill teaches them the safe way to send jobs.",
@@ -591,7 +770,43 @@ export const AGENTS_HUB = {
   ),
 };
 
+/** "Assign tasks to employees" block on the agent hub and on every agent page (Build 5.0, AC-WEB-08). */
+export const AGENT_TEAM = {
+  title: l("Your agent can run the team, too", "Agent của bạn cũng điều hành được cả đội"),
+  body: l(
+    `Once connected, the same agent reaches your AI employees through ${STAFF_TOOL_COUNT} more MCP tools and the matching REST routes: list employees, assign a task by name, wait for the answer and read it back with its task code.`,
+    `Sau khi kết nối, chính agent đó làm việc được với các nhân viên AI của bạn qua thêm ${STAFF_TOOL_COUNT} công cụ MCP và các đường REST tương ứng: xem danh sách nhân viên, giao việc theo tên, chờ câu trả lời rồi đọc lại kèm mã việc.`,
+  ),
+  scopes: [
+    l(
+      "“Create and cancel” permission: assign tasks, then follow, follow up, cancel or run again the tasks this agent assigned.",
+      "Quyền “Tạo và huỷ”: giao việc, rồi theo dõi, nhắn tiếp, huỷ hoặc chạy lại các việc do chính agent này giao.",
+    ),
+    l(
+      "“Manage employees” permission: also create and edit employees, back up, restore and switch accounts. Give it only to an agent you would trust with an employee's memory.",
+      "Quyền “Quản lý nhân viên”: thêm tạo và sửa nhân viên, sao lưu, khôi phục và đổi tài khoản. Chỉ cấp cho agent mà bạn dám giao cả trí nhớ của nhân viên.",
+    ),
+  ],
+  short: l(
+    "With the “Create and cancel” permission, on its key or its OAuth connection, this agent can assign tasks to your AI employees and read the answers. Editing employees or switching accounts needs “Manage employees”.",
+    "Với quyền “Tạo và huỷ”, cấp trên khoá hoặc trên kết nối OAuth, agent này giao việc được cho nhân viên AI của bạn và đọc câu trả lời. Muốn sửa nhân viên hay đổi tài khoản thì cần quyền “Quản lý nhân viên”.",
+  ),
+  asideTitle: l("Assign tasks to employees", "Giao việc cho nhân viên"),
+  apiLink: l("Employee API and MCP tools", "API và công cụ MCP cho nhân viên"),
+  teamLink: l("See the AI workforce", "Xem đội ngũ AI"),
+};
+
 export const USECASES_HUB = {
+  teamTitle: l("Put a team behind these workflows", "Đặt một đội ngũ phía sau những quy trình này"),
+  teamBody: l(
+    "Each use case works with a single Muse account. With AI employees you can give the planning and the writing to named team members — a scriptwriter, a researcher, a reviewer — and keep their memory from one job to the next.",
+    "Mỗi tình huống đều chạy được với một tài khoản Muse. Có nhân viên AI, bạn giao phần lên kế hoạch và viết lách cho những thành viên có tên — biên kịch, người nghiên cứu, người rà soát — và giữ được trí nhớ của họ từ việc này sang việc khác.",
+  ),
+  teamLink: l("Meet the AI workforce", "Xem đội ngũ AI"),
+  teamAlt: l(
+    "Three friendly Muse4AI mascots making a film and painting together",
+    "Ba bạn mascot Muse4AI cùng quay phim và vẽ tranh",
+  ),
   h1: l("Use cases for Muse4AI", "Tình huống dùng Muse4AI"),
   lead: l(
     "Real workflows where you decide, your agent plans and Muse4AI gets the pictures and clips made — with the limits stated plainly.",

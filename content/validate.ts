@@ -12,6 +12,7 @@ import { allRoutes } from "./routes";
 import { SHOTS } from "./shots";
 import { LOCALES, type L } from "./types";
 import { USE_CASES } from "./usecases";
+import * as WORKFORCE_COPY from "./workforce";
 
 /**
  * Pure checks behind the content tests (spec §7). Each returns human-readable
@@ -66,6 +67,18 @@ export const FORBIDDEN: { re: RegExp; why: string }[] = [
   { re: /\bpodcasts?\b/i, why: "podcast is not a promoted feature" },
   { re: /\b(rank(s|ing)? #?1|guaranteed? (ranking|citation)s?)\b|đảm bảo (lên top|xếp hạng)/i, why: "promises rankings" },
   { re: /(bypass|get around|vượt|lách) (the )?(region|regional|quota|limit|giới hạn vùng|hạn mức)/i, why: "frames proxies as a way around limits" },
+  // Build 5.0 (messaging.md §4): the 2.0 "AI workforce" story must not promise what the product does not do.
+  { re: /\b24\s?\/\s?7\b|\baround the clock\b|suốt ngày đêm/i, why: "promises round-the-clock work (the app runs only while the computer is on)" },
+  { re: /\balways[- ]on\b|luôn luôn hoạt động/i, why: "promises an always-on service" },
+  { re: /\b(hundreds|thousands) of (ai )?(employees|agents|workers)\b|hàng (trăm|nghìn|ngàn) nhân viên/i, why: "promises a team size nobody measured" },
+  { re: /\b(autonomous|self[- ]running|self[- ]driving) (company|business|workforce)\b|công ty tự (vận hành|chạy)/i, why: "claims the company runs itself" },
+  { re: /\bguaranteed? (results?|output|income|revenue)\b|(cam kết|bảo đảm|đảm bảo) (kết quả|doanh thu|thu nhập)/i, why: "guarantees results" },
+  { re: /\bnever (stops?|sleeps?|goes down)\b|không bao giờ (gián đoạn|ngừng|nghỉ)/i, why: "promises uninterrupted work" },
+  { re: /\bofficial (meta|muse) (api|sdk|partner)\b|api chính thức của (meta|muse)/i, why: "claims an official Meta/Muse interface" },
+  { re: /\breplaces? (your|a|an entire|the) (team|staff|employees|workforce|department)\b|thay thế (đội ngũ|nhân viên|nhân sự) (thật|của bạn|con người)/i, why: "claims to replace people" },
+  { re: /\bendless possibilities\b|khả năng vô tận/i, why: "unverifiable promise" },
+  { re: /\b(the )?(best|#1|no\. ?1|number[- ]one) (ai|app|tool|agent|platform|workforce)\b|(app|công cụ|nền tảng)[^.]{0,24}(tốt nhất|số 1)\b/i, why: "superlative nobody measured" },
+  { re: /\b\d[\d.,]*\s?k?\+? (github )?(stars|forks)\b|\d[\d.,]*\s?(sao|lượt fork) (trên )?github/i, why: "quotes GitHub stars or forks (not real people — see memory)" },
 ];
 
 const NEGATION = /\b(not|no|never|isn't|aren't|without)\b[^.]{0,60}$|(không|chưa|chẳng)[^.]{0,60}$/i;
@@ -84,9 +97,22 @@ export function forbiddenClaims(items: { path: string; text: string }[]): string
   return out;
 }
 
+/** Build 5.0 spec rule 2: the four statements every 2.0 landing surface (home page, AI workforce page, README) must carry. */
+export const REQUIRED_STATEMENTS: { name: string; en: RegExp; vi: RegExp }[] = [
+  { name: "independent of Meta", en: /not affiliated with Meta/i, vi: /không liên kết với Meta/i },
+  { name: "needs your own Muse account", en: /your own Muse account/i, vi: /tài khoản Muse của (chính )?bạn/i },
+  { name: "beta label", en: /public beta/i, vi: /beta công khai/i },
+  { name: "Linux is experimental", en: /Linux build is experimental/i, vi: /Linux là bản thử nghiệm/i },
+];
+
+/** Names of the required statements a text in one language does not carry. */
+export function missingStatements(text: string, locale: "en" | "vi"): string[] {
+  return REQUIRED_STATEMENTS.filter((r) => !r[locale].test(text)).map((r) => r.name);
+}
+
 /** Everything the website and app show, for scanning. */
 export function contentRoot() {
-  return { docs: DOCS, agents: AGENTS, useCases: USE_CASES, pages: STATIC_PAGES, chapters: CHAPTERS, glossary: GLOSSARY, credits: CREDITS, media: MEDIA, shots: SHOTS, copy: COPY };
+  return { docs: DOCS, agents: AGENTS, useCases: USE_CASES, pages: STATIC_PAGES, chapters: CHAPTERS, glossary: GLOSSARY, credits: CREDITS, media: MEDIA, shots: SHOTS, copy: COPY, workforce: WORKFORCE_COPY };
 }
 
 /** AC-CNT-03: article template. */
@@ -214,7 +240,8 @@ export function agentProblems(): string[] {
     if (a.status === "later") {
       if (!a.laterReason) out.push(`${a.slug}: later without a reason`);
       if (a.config) out.push(`${a.slug}: later must not show a config`);
-    } else if (a.status !== "hidden" && !a.config) out.push(`${a.slug}: no config`);
+    } else if (a.status !== "hidden" && !a.config && a.auth !== "oauth") out.push(`${a.slug}: no config`);
+    if (a.auth === "oauth" && a.config) out.push(`${a.slug}: an OAuth-only agent must not show a key configuration`);
     if (a.config && /msk_[A-Za-z0-9_-]{8,}/.test(a.config.text.replaceAll("msk_YOUR_KEY", ""))) out.push(`${a.slug}: config contains a real-looking key`);
     if (a.config && /[?&](key|token|api_key)=/i.test(a.config.text)) out.push(`${a.slug}: key in URL`);
     for (const loc of LOCALES) {

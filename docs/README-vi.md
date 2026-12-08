@@ -1,252 +1,243 @@
 <div align="center">
 
-<img src="hero.png" alt="Muse4AI — cầu nối agent, dùng được với Muse" width="100%" />
+<img src="assets/2.0/banner.vi.jpg" alt="Muse4AI — Một nhà sáng lập. Cả một đội ngũ AI." width="100%" />
 
-# Muse4AI (bản tiếng Việt)
+# Muse4AI
 
-**Để AI agent tự tạo ảnh và video cho bạn.**
+### Một nhà sáng lập. Cả một đội ngũ AI.
 
-Muse4AI chạy ngay trên máy Windows của bạn và đưa phiên Muse của bạn cho ChatGPT,
-Claude, Cursor, Codex, n8n hay bất cứ công cụ nào biết gọi **REST**, **MCP** hoặc
-**OAuth** — không qua máy chủ trung gian, không phí theo lượt.
+Muse4AI là app máy tính miễn phí, mã nguồn mở, biến mỗi tài khoản Muse của bạn thành một nhân viên AI có tên, có danh tính, trí nhớ và kỹ năng riêng — và để Claude, ChatGPT, Cursor hay bất kỳ agent MCP, REST nào giao việc và quản lý họ.
 
 [**Website**](https://muse4ai.andrewbabo.com/vi) ·
-[Tải về](https://muse4ai.andrewbabo.com/vi/download) ·
-[Hướng dẫn](https://muse4ai.andrewbabo.com/vi/docs) ·
-[Dành cho agent](https://muse4ai.andrewbabo.com/vi/agents) ·
+[**Đội ngũ AI**](https://muse4ai.andrewbabo.com/vi/workforce) ·
+[**Tải về**](https://muse4ai.andrewbabo.com/vi/download) ·
+[**Hướng dẫn**](https://muse4ai.andrewbabo.com/vi/docs) ·
+[**Cho agent**](https://muse4ai.andrewbabo.com/vi/agents) ·
+[Nhật ký thay đổi](../CHANGELOG.md) ·
 [English](../README.md)
 
-![Website muse4ai.andrewbabo.com](https://img.shields.io/badge/website-muse4ai.andrewbabo.com-1A50D7?style=flat-square)
-![Giấy phép MIT](https://img.shields.io/badge/license-MIT-2D664D?style=flat-square)
-![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-1A50D7?style=flat-square)
-![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-5F5A52?style=flat-square)
-![1243 test](https://img.shields.io/badge/tests-1243-2D664D?style=flat-square)
-![v2.1.0-beta.2](https://img.shields.io/badge/version-2.1.0--beta.2-B4762B?style=flat-square)
+![giấy phép MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-2D664D?style=flat-square)
+![phiên bản 2.1.0-beta.2 · beta công khai](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-2.1.0--beta.2%20%C2%B7%20beta%20c%C3%B4ng%20khai-B4762B?style=flat-square)
+![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-1A50D7?style=flat-square)
+![Linux x64 thử nghiệm](https://img.shields.io/badge/Linux%20x64-th%E1%BB%AD%20nghi%E1%BB%87m-5F5A52?style=flat-square)
+![bài kiểm 1.243](https://img.shields.io/badge/b%C3%A0i%20ki%E1%BB%83m-1.243-2D664D?style=flat-square)
 
 </div>
 
----
+> Muse4AI 2.0 đang ở bản beta công khai. Bản Windows đã kiểm với Muse thật; bản Linux là bản thử nghiệm. Dự án nghiên cứu độc lập, không liên kết với Meta hay Muse. App dùng tài khoản Muse của chính bạn, và bạn tự chịu trách nhiệm tuân theo điều khoản của Muse. Dự án không nhằm mục đích thương mại.
 
-## Cách mọi thứ nối với nhau
+## Một việc, từ đầu đến cuối
 
-```text
-   ChatGPT · Claude · Cursor · Codex · n8n · script của bạn
-                       │
-                       │  REST  ·  MCP  ·  OAuth
-                       ▼
-              ┌─────────────────────┐
-              │  Muse4AI trên máy bạn│   kho ảnh/video, hàng chờ,
-              │   (app Windows)      │   khoá, token, lịch sử
-              └─────────────────────┘
-                       │
-                       │  phiên Muse chính bạn đã đăng nhập
-                       ▼
-                     Muse
-```
+<img src="assets/2.0/demo-assign-task.vi.gif" alt="Bốn ảnh chụp thật của Muse4AI: đội nhân viên, giao việc cho Biên kịch, danh sách việc có mã, câu trả lời nằm ngay trong việc" width="100%" />
 
-Không có dữ liệu nào đi qua máy chủ do chúng tôi vận hành. App gọi Muse từ máy bạn,
-bằng phiên của bạn, và giữ toàn bộ kết quả, khoá, token trong
-`%APPDATA%\MuseStudio` trên đúng máy đó.
+Bạn giao việc cho một nhân viên bằng tên, nói bằng lời thường. Việc đó thành một đầu việc có mã như `V-0012`; nhân viên trả lời bằng danh tính, trí nhớ và kỹ năng của riêng nó, còn câu trả lời cùng các tệp được lưu chung với việc ngay trên máy bạn.
 
-## Bạn có thể nhờ agent làm gì
+## Bắt đầu nhanh
 
-<table>
-  <tr>
-    <td width="50%">
-      <h3>🎬 Tạo video &amp; ảnh</h3>
-      Một lệnh duy nhất, chỉ cần chữ hoặc kèm ảnh tham chiếu. Lặp lại một prompt,
-      chọn tài khoản, theo dõi ngay trong hàng chờ của app.
-    </td>
-    <td width="50%">
-      <h3>💬 Hội thoại nhớ nhau</h3>
-      Hỏi đáp hoặc chỉnh ý tưởng nhiều lần. App trả lại mã hội thoại để agent
-      giữ mạch và đính kèm tệp khi cần.
-    </td>
-  </tr>
-  <tr>
-    <td>
-      <h3>⏱ Kéo dài video đã có</h3>
-      Cho đoạn phim chạy tiếp, tối đa <b>6 bước</b> và khoảng <b>60 giây</b> mỗi chuỗi,
-      ngay trong hội thoại đã sinh ra nó.
-    </td>
-    <td>
-      <h3>🛠 Sửa video bằng lời</h3>
-      Đính một tệp MP4 rồi viết ra điều muốn sửa — không cần dòng thời gian,
-      không cần chỉnh thông số dựng.
-    </td>
-  </tr>
-  <tr>
-    <td>
-      <h3>🔑 Hai cách kết nối</h3>
-      <b>Khoá API</b> dán một lần, hoặc <b>OAuth</b> thật: agent xin quyền và bạn
-      duyệt bằng mã 6 số đang hiện trong app.
-    </td>
-    <td>
-      <h3>📚 Hướng dẫn có sẵn</h3>
-      Mọi màn hình đều có hướng dẫn tiếng Việt / tiếng Anh kèm ảnh thật,
-      cùng một Skill để agent tự học cách dùng.
-    </td>
-  </tr>
-  <tr>
-    <td>
-      <h3>👥 Nhân viên Muse <sup>mới ở 2.1</sup></h3>
-      Giao việc cho một nhân viên có tên thay vì một tài khoản. Danh tính, bộ nhớ và
-      skill của nhân viên là một hồ sơ được sao lưu về máy bạn, xuất được thành ZIP và
-      chuyển sang tài khoản Muse khác khi tài khoản cũ hết lượt. Một nhân viên chạy được
-      nhiều việc cùng lúc.
-    </td>
-    <td>
-      <h3>⌨️ Có cả dòng lệnh</h3>
-      Lệnh <code>muse4ai</code> làm được những gì REST và MCP làm: xem nhân viên, giao
-      việc, chờ kết quả, đổi tài khoản, xuất hồ sơ.
-    </td>
-  </tr>
-</table>
-
-## Xem nhanh
-
-<table>
-  <tr>
-    <td width="50%"><img src="screens/studio.png" alt="Studio với prompt đã sẵn sàng chạy" width="100%" /></td>
-    <td width="50%"><img src="screens/queue.png" alt="Hàng chờ đang chạy việc ảnh và video" width="100%" /></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Studio</b> — viết prompt, kèm ảnh tham chiếu, chạy.</td>
-    <td align="center"><b>Hàng chờ</b> — trạng thái thật, hình thu nhỏ, xem nhanh.</td>
-  </tr>
-  <tr>
-    <td><img src="screens/library.png" alt="Lưới Thư viện gồm ảnh và video đã tạo" width="100%" /></td>
-    <td><img src="screens/agents.png" alt="Màn Cài đặt chỉ cách nối agent" width="100%" /></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Thư viện</b> — mọi thứ bạn đã tạo, tìm được.</td>
-    <td align="center"><b>API &amp; agent</b> — nối agent bằng một lần dán.</td>
-  </tr>
-</table>
-
-## Bắt đầu
-
-### 1. Cài bản dựng sẵn (dễ nhất)
-
-Tải bộ cài từ [trang Tải về](https://muse4ai.andrewbabo.com/vi/download), chạy nó,
-rồi thêm tài khoản Muse trong mục **Tài khoản**. Windows sẽ báo file chưa ký số —
-chọn **Thêm thông tin → Vẫn chạy**. Sau đó app tự kiểm tra bản mới và cài ngay trong
-**Cài đặt › Giới thiệu** — không cần quay lại trang này.
-
-### 2. Chạy từ mã nguồn
-
-Cần **Node.js 22+**.
-
-```bash
-cd desktop
-npm install
-npm run build
-npm start
-```
-
-App mở ra trên màn hình và phục vụ API ở `http://127.0.0.1:47821`.
-
-## Nối một agent vào
-
-Mở **Cài đặt › API & agent** trong app. Màn hình này có sẵn đoạn cấu hình đã điền
-khoá của bạn — chỉ việc dán vào agent.
-
-### OAuth (không phải copy khoá)
-
-App tự là một máy chủ OAuth thật: công bố `/.well-known/oauth-authorization-server`,
-tự đăng ký client và tự ký token. Trỏ agent về MCP endpoint rồi để nó tự chuyển hướng:
+1. **Cài đặt.** Windows 10 / 11: chạy bộ cài ở [trang Tải về](https://muse4ai.andrewbabo.com/vi/download). Bộ cài chưa được ký số nên hãy chọn **More info → Run anyway** (trang tải có ghi mã SHA-256). Linux x64, thử nghiệm: tệp `.tar.gz` ở cùng trang — [Cài trên Linux](https://muse4ai.andrewbabo.com/vi/docs/install-linux).
+2. **Thêm một tài khoản Muse.** Mở **Tài khoản → Thêm tài khoản** rồi đăng nhập Muse trong cửa sổ app mở ra. [Từng bước](https://muse4ai.andrewbabo.com/vi/docs/add-muse-account).
+3. **Tạo một nhân viên.** Mở **Nhân viên → Tạo nhân viên**, chọn tài khoản vừa thêm và đặt một tên gọi như `@scriptwriter`. [Nhân viên Muse](https://muse4ai.andrewbabo.com/vi/docs/employees).
+4. **Nối agent của bạn.** Mở **Cài đặt → API & agent**. Trỏ agent dùng MCP tới địa chỉ trên máy bạn ở dưới rồi duyệt bằng mã 6 chữ số app hiện ra, hoặc tạo một khoá API (`msk_…`). [Cách nối cho từng agent](https://muse4ai.andrewbabo.com/vi/agents).
 
 ```json
 {
   "mcpServers": {
-    "muse4ai": { "url": "http://127.0.0.1:47821/mcp" }
+    "muse4ai": {
+      "url": "http://127.0.0.1:47821/mcp"
+    }
   }
 }
 ```
 
-Sau đó app hiện một **mã 6 số**. Bạn gõ mã đó vào trang xác nhận thì token mới được cấp.
-Người chỉ biết đường link không tự mở quyền được. Muốn ngắt app nào, vào
-**Cài đặt › API & agent › Ứng dụng đã kết nối**.
-
-### Khoá API
-
-Tạo khoá ngay trên màn hình đó (`msk_…`), rồi gửi kèm làm bearer token:
+5. **Giao việc đầu tiên.**
 
 ```bash
-curl -X POST http://127.0.0.1:47821/v1/jobs \
-  -H "Authorization: Bearer msk_KHOA_CUA_BAN" \
-  -H "Content-Type: application/json" \
-  -d '{"kind":"video","prompt":"tách cà phê trên bàn gỗ sồi, ánh sáng buổi sáng"}'
+# từ cửa sổ lệnh hoặc script
+muse4ai login
+muse4ai assign scriptwriter "Write three opening lines for the launch video" --request-id launch-01 --wait
 ```
 
-Khoá có phạm vi riêng, giới hạn tần suất và thu hồi được từng cái.
+```text
+# hoặc nói bằng lời thường với một agent đã nối qua MCP
+Nhờ @scriptwriter viết ba câu mở đầu cho video ra mắt, chờ câu trả lời rồi đưa cho tôi kèm mã việc.
+```
 
-### Agent gọi được gì
+## Nhân viên Muse4AI là gì?
 
-| REST | Tool MCP |
+Nhân viên Muse4AI là một hồ sơ bền — danh tính, linh hồn, trí nhớ và kỹ năng, lưu thành các tệp bạn đọc và sửa được — làm việc trên một tài khoản Muse của bạn tại một thời điểm. Đây không phải một mô hình AI được huấn luyện riêng: phần suy nghĩ do Muse đảm nhận bằng tài khoản đó. Muse4AI giữ hồ sơ, gắn mã cho từng việc và sao lưu tất cả ngay trên máy bạn.
+
+<img src="assets/2.0/employee-profile.vi.jpg" alt="Hồ sơ của một nhân viên gồm: Linh hồn, Danh tính, Trí nhớ, Kỹ năng và Sao lưu" width="100%" />
+
+| Phần | Nằm ở | Là gì |
+| --- | --- | --- |
+| Danh tính | `IDENTITY.md` | Nó là ai và công việc bạn giao |
+| Linh hồn | `SOUL.md` | Cách nó nói và điều nó coi trọng |
+| Trí nhớ | `MEMORY.md` · `memory/` | Những điều nó đã học về bạn và công việc |
+| Kỹ năng | `skills/` | Các cách làm bạn thêm, dùng lại ở mọi việc |
+| Sao lưu | máy của bạn | 30 bản chụp gần nhất; khôi phục bản nào cũng được, hoặc xuất ZIP |
+
+Một nhân viên dùng một tài khoản Muse tại một thời điểm, và một tài khoản phục vụ nhiều nhất một nhân viên. Đội của bạn lớn tới đâu tuỳ số tài khoản Muse bạn có.
+
+## Đổi tài khoản. Giữ nguyên nhân viên.
+
+Một nhân viên AI không nên biến mất chỉ vì một tài khoản gặp chuyện. Thao tác đổi chuyển hồ sơ sang một tài khoản Muse khác của bạn qua 7 bước: sao lưu, đọc tài khoản đích, lập kế hoạch, ghi, đọc lại và so khớp, gắn, ghi nhận. Bước nào hỏng thì nhân viên ở nguyên chỗ cũ, và bạn có thể thử lại hoặc hoàn tác.
+
+<img src="assets/2.0/keep-the-employee.vi.jpg" alt="Một bạn mascot Muse4AI ôm sổ ghi chép đi qua cây cầu nhỏ, từ ngôi nhà này sang ngôi nhà khác" width="100%" />
+
+| ✅ Đi theo nhân viên | ➖ Ở lại tài khoản cũ |
 | --- | --- |
-| `POST /v1/jobs` — ảnh / video | `muse_generate` |
-| `POST /v1/jobs` với `kind:"chat"` | `muse_chat` |
-| `GET /v1/jobs` · `GET /v1/jobs/{id}` | `muse_list_jobs` · `muse_get_job` |
-| `POST /v1/jobs/{id}/cancel` | `muse_cancel_job` |
-| `DELETE /v1/assets/{id}` — bỏ một kết quả của chính nó vào Thùng rác của máy | `muse_delete_output` |
-| `POST /v1/assets/{id}/extend` · `POST /v1/conversations/{id}/extend` | `muse_extend_video` · `muse_get_extend` |
-| `GET /v1/status` · `GET /v1/health` | `muse_status` |
+| Danh tính, Linh hồn và các tệp nhà khác | Các hội thoại Muse cũ — tin nhắn tiếp theo mở hội thoại mới kèm một bản tóm tắt ngắn |
+| Trí nhớ — MEMORY.md và mọi thứ trong memory/ | Phiên đăng nhập và các kết nối của tài khoản với dịch vụ khác |
+| Các kỹ năng bạn đã thêm | Các tệp thiết lập riêng của tài khoản — có sao lưu, không bao giờ ghi sang tài khoản khác |
+| Tên gọi cho agent, mã việc và lịch sử việc trong Muse4AI | Hạn mức sử dụng — mỗi tài khoản Muse giữ hạn mức riêng, do Muse đặt |
+| Mọi bản sao lưu đã có trên máy bạn |  |
 
-Bản máy đọc được: `GET /v1/openapi.json`.
-Bản cho agent đọc bằng Markdown: [llms.txt](https://muse4ai.andrewbabo.com/vi/llms.txt).
+<img src="assets/2.0/demo-switch-account.vi.gif" alt="Ba ảnh chụp thật: Biên kịch đang ở Account A, hộp đổi tài khoản có phần xem trước, vẫn nhân viên đó trên Account B và lần đổi nằm trong lịch sử" width="100%" />
 
-## Thư mục trong mã nguồn
+> Đổi tài khoản không thêm lượt dùng và không phải là cách né hạn mức của Muse. Chỉ dùng tài khoản của chính bạn và tuân theo điều khoản của Muse.
 
-| Đường dẫn | Bên trong có gì |
+[Cách đổi tài khoản, từng bước →](https://muse4ai.andrewbabo.com/vi/docs/switch-account)
+
+## Các mảnh ghép nối với nhau thế nào
+
+<img src="assets/2.0/one-person-company.vi.jpg" alt="Bạn nhờ agent bằng lời thường; agent tới Muse4AI trên máy bạn qua MCP, REST hoặc dòng lệnh; Muse4AI giao việc cho từng nhân viên trên tài khoản Muse riêng; kết quả trở về kèm mã việc" width="100%" />
+
+```text
+  Bạn ──▶ agent của bạn (Claude · ChatGPT · Cursor · Codex · n8n · script)
+                 │   MCP · REST · CLI          nhờ bằng lời thường
+                 ▼
+        ┌───────────────────────────┐   hồ sơ, việc, bản sao lưu, thư viện,
+        │  Muse4AI trên máy bạn     │   khoá và lịch sử nằm trên ổ đĩa của bạn
+        └───────────────────────────┘
+           │            │            │      một nhân viên ↔ một tài khoản Muse của bạn
+     @scriptwriter   @designer   @researcher
+           └────────────┴────────────┘
+                 ▼
+               Muse  (lo phần suy nghĩ, trong hạn mức riêng của từng tài khoản)
+```
+
+Không có gì đi vòng qua máy chủ của chúng tôi, cũng không có tài khoản Muse4AI hay việc thu thập dữ liệu — lần duy nhất app gọi về website là để kiểm tra bản mới. App nói chuyện với Muse từ chính máy bạn, bằng phiên đăng nhập của bạn, và lưu dữ liệu ở `%APPDATA%\MuseStudio` (Windows) hoặc `~/.config/MuseStudio` (Linux). Muse, và hãng đứng sau agent của bạn, vẫn xử lý những gì bạn gửi cho họ.
+
+## Agent của bạn làm được gì
+
+Mỗi agent có khoá riêng hoặc kết nối riêng, và bạn chọn nó được làm gì. Khoá chỉ dùng để giao việc thì chỉ thấy những việc do chính nó giao.
+
+Có ba lối vào: [MCP](https://muse4ai.andrewbabo.com/vi/docs/mcp-tools) với 33 công cụ, [REST](https://muse4ai.andrewbabo.com/vi/docs/employee-api) dưới `/v1` kèm tệp OpenAPI, và [dòng lệnh `muse4ai`](https://muse4ai.andrewbabo.com/vi/docs/cli) với 19 lệnh.
+
+Quyền tăng dần, mức sau gồm cả mức trước: `read` (Chỉ xem tình trạng) → `generate` (Tạo và huỷ) → `staff` (Quản lý nhân viên). Chỉ trao `staff` cho công cụ mà bạn tin như chính mình.
+
+| Để làm việc này | MCP | REST | `muse4ai` |
+| --- | --- | --- | --- |
+| Xem cả đội | `employee_list` | `GET /v1/employees` | `employees` |
+| Giao một việc | `task_create` | `POST /v1/tasks` | `assign` |
+| Chờ câu trả lời | `task_wait` | `GET /v1/tasks/{code}/wait` | `wait` |
+| Nhắn tiếp | `task_reply` | `POST /v1/tasks/{code}/messages` | `reply` |
+| Đổi tài khoản | `employee_set_account` | `POST /v1/employees/{ref}/account` | `swap` |
+| Tạo ảnh hoặc video | `muse_generate` | `POST /v1/jobs` | — |
+
+Bản cho máy đọc: `GET /v1/openapi.json` trên app đang chạy, [llms.txt](https://muse4ai.andrewbabo.com/llms.txt) và bộ kỹ năng trong `agent-kit/`.
+
+## Những đội bạn có thể dựng
+
+<img src="assets/2.0/teams.vi.jpg" alt="Năm đội ví dụ — marketing, bán hàng, kỹ thuật, studio sáng tạo, nghiên cứu và vận hành — cùng một ô cho đội của riêng bạn" width="100%" />
+
+Phòng ban ở đây đơn giản là cách bạn đặt tên và gom các nhân viên — Muse4AI không có sơ đồ tổ chức dựng sẵn, và nhân viên không tự chuyển việc cho nhau. Người quản lý là agent của bạn, hoặc chính bạn.
+
+| Đội | Vai trò ví dụ |
 | --- | --- |
-| `desktop/` | App — tiến trình chính, giao diện, API REST/MCP/OAuth, test, bộ cài |
-| `content/` | Nội dung hướng dẫn, agent, tình huống dùng chung cho app và website |
-| `agent-kit/` | Skill Muse4AI để agent tự học cách dùng tool |
+| Phòng marketing AI | `@strategist` `@social-writer` `@seo` |
+| Phòng bán hàng AI | `@lead-research` `@outreach` `@sales-report` |
+| Phòng kỹ thuật AI | `@architect` `@qa` `@docs-writer` |
+| Studio sáng tạo AI | `@creative-director` `@storyboard` `@scriptwriter` |
+| Phòng nghiên cứu & vận hành AI | `@research-analyst` `@ops-assistant` `@knowledge` |
 
-## Phát triển
+[Trang Đội ngũ AI](https://muse4ai.andrewbabo.com/vi/workforce) có một việc mẫu cho từng đội và những thứ đội đó cần ở bên ngoài Muse4AI; xem thêm [18 tình huống mẫu](https://muse4ai.andrewbabo.com/vi/use-cases).
+
+## Mọi thứ của bản 1.0 vẫn còn nguyên
+
+Bản 2.0 thêm một đội ngũ lên trên bản 1.0 và không thay thế thứ gì: Studio, Hàng chờ, Hàng loạt, Thư viện trên ổ đĩa, video dài hơn (tới 6 bước, khoảng 60 giây mỗi chuỗi), nhiều tài khoản Muse với proxy riêng, truy cập từ xa qua tunnel hoặc tên miền của chính bạn, cùng `muse_generate` và `muse_chat` cho agent. [Mọi tính năng →](https://muse4ai.andrewbabo.com/vi/features)
+
+## Ảnh chụp màn hình
+
+<table>
+  <tr>
+    <td width="50%"><img src="../content/shots/employees-team.vi@1x.webp" alt="Nhân viên — cả đội, tài khoản của từng người, đang làm gì, lần sao lưu gần nhất." width="100%" /></td>
+    <td width="50%"><img src="../content/shots/employee-page.vi@1x.webp" alt="Một nhân viên — Danh tính, Linh hồn, Trí nhớ và kỹ năng, mở ra đọc và sửa được." width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Nhân viên</b> — cả đội, tài khoản của từng người, đang làm gì, lần sao lưu gần nhất.</td>
+    <td align="center"><b>Một nhân viên</b> — Danh tính, Linh hồn, Trí nhớ và kỹ năng, mở ra đọc và sửa được.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="../content/shots/task-detail.vi@1x.webp" alt="Một việc — yêu cầu, câu trả lời, các tệp, ô nhắn tiếp." width="100%" /></td>
+    <td width="50%"><img src="../content/shots/settings-api-staff.vi@1x.webp" alt="API &amp; agent — mỗi agent một khoá, kèm quyền do bạn chọn." width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Một việc</b> — yêu cầu, câu trả lời, các tệp, ô nhắn tiếp.</td>
+    <td align="center"><b>API &amp; agent</b> — mỗi agent một khoá, kèm quyền do bạn chọn.</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="../content/shots/studio-video.vi@1x.webp" alt="Studio — gõ prompt, đính ảnh tham chiếu, chạy." width="100%" /></td>
+    <td width="50%"><img src="../content/shots/queue-list.vi@1x.webp" alt="Hàng chờ — trạng thái trực tiếp, hình thu nhỏ, xem nhanh." width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Studio</b> — gõ prompt, đính ảnh tham chiếu, chạy.</td>
+    <td align="center"><b>Hàng chờ</b> — trạng thái trực tiếp, hình thu nhỏ, xem nhanh.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="../content/shots/library-grid.vi@1x.webp" alt="Thư viện — mọi thứ bạn đã tạo, nằm trên ổ đĩa." width="100%" /></td>
+    <td width="50%"><img src="../content/shots/batch-list.vi@1x.webp" alt="Hàng loạt — nhiều prompt trong một lần." width="100%" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Thư viện</b> — mọi thứ bạn đã tạo, nằm trên ổ đĩa.</td>
+    <td align="center"><b>Hàng loạt</b> — nhiều prompt trong một lần.</td>
+  </tr>
+</table>
+
+## Những gì chúng tôi đã đo
+
+Kết quả từ các lần thử của chính chúng tôi, kèm điều kiện. Mỗi con số mô tả một lần chạy, không phải lời hứa cho tài khoản của bạn.
+
+| | Cái gì | Điều kiện |
+| --- | --- | --- |
+| **20** | việc cùng lúc cho một nhân viên | Trên Muse thật, một nhân viên trên một tài khoản: 20/20 việc xong sau 31 giây, không lẫn câu trả lời (07/12/2026). |
+| **96–190 s** | để chuyển một nhân viên sang tài khoản khác | Hai lần chuyển tài khoản thật: 96 giây với “Làm sạch rồi nạp”, 190 giây với “Nạp thêm”. Sau đó nhân viên trả lời đúng nó là ai trên tài khoản mới. |
+
+## Giới hạn, riêng tư và an toàn
+
+- Mỗi lượt của một việc là một câu trả lời của Muse và tính vào hạn mức của tài khoản đó. Muse4AI không thay đổi hạn mức nào.
+- App làm việc khi máy bạn đang bật và app đang mở. Lịch chạy và việc chuyển giao giữa các nhân viên là phần của agent.
+- Câu trả lời hiện đúng như Muse viết. Muse4AI không kiểm chứng nội dung — hãy tự xác minh những gì quan trọng trước khi dùng.
+- App điều khiển phiên Muse *của chính bạn*, nên có thể hỏng khi Muse thay đổi trang của họ.
+
+## Lộ trình
+
+Đây là dự định, không phải lời hứa; chưa việc nào có ngày.
+
+- Thử đăng nhập Muse thật trên Linux, để bản Linux thôi mang nhãn “thử nghiệm”.
+- Bộ cài Windows có ký số.
+- Bản cho macOS, khi kiểm được trên một máy Mac thật.
+
+## Tự build từ mã nguồn
 
 ```bash
-cd desktop
-npm test            # 1.243 test
-npm run typecheck   # TypeScript kiểm tra chặt
-npm run package:win # đóng gói ZIP + bộ cài Windows
-npm run package:linux # gói tar.gz cho Linux x64 (thử nghiệm)
+cd desktop            # Node.js 22+, không có module native
+npm install
+npm test              # 1.243 bài kiểm
+npm run build && npm start
+npm run package:win   # ZIP Windows + đầu vào cho bộ cài
+npm run package:linux # tar.gz Linux x64 (thử nghiệm)
 ```
 
-## Kiểm tra chất lượng
+Mỗi lần đẩy mã và mỗi thứ Hai, GitHub Actions chạy lại bộ kiểm, kiểm kiểu, quét thư viện và bí mật, rồi so bộ cài đang công bố với mã SHA-256 đã đăng.
 
-Mỗi lần đẩy code và mỗi thứ Hai 02:00 UTC (09:00 giờ VN), GitHub Actions chạy lại
-toàn bộ: **1.243 test**, kiểm lỗi code, quét lỗ hổng thư viện, quét khoá và mật khẩu
-trong toàn bộ lịch sử kho, cùng gọi thật vào các endpoint công khai. Nếu lần chạy
-hằng tuần bị lỗi, GitHub tự mở một issue.
+## Cộng đồng
 
-- Báo cáo audit: [docs/audit/2026-12-06/report.md](audit/2026-12-06/report.md) (Nhân viên Muse) · [docs/audit/2026-11-06.md](audit/2026-11-06.md)
-- Spec, kế hoạch và bằng chứng phòng thử: [docs/build-4.1/](build-4.1/) (agent tự bỏ kết quả của mình) ·
-  [docs/build-4.0/](build-4.0/) (Nhân viên Muse, kiểm phát hành) ·
-  [docs/build-3.3/](build-3.3/) (cập nhật, quay bản, gỡ cài) ·
-  [docs/build-3.2/](build-3.2/)
-- Thay đổi của từng bản: [CHANGELOG.md](../CHANGELOG.md)
-- Góp công: [CONTRIBUTING.md](../CONTRIBUTING.md) · [Quy tắc ứng xử](../CODE_OF_CONDUCT.md)
-- Báo lỗ hổng bảo mật một cách kín đáo: [SECURITY.md](../SECURITY.md)
-
-## Nói thẳng
-
-- **Không chính thức.** Muse4AI là dự án độc lập, **không liên kết, không được Meta
-  Platforms, Inc. bảo trợ hay giới thiệu**. "Meta" và "Muse" là nhãn hiệu của chủ sở hữu.
-- **Bạn tự chịu trách nhiệm.** App tự động hoá phiên Muse *của bạn*. Trang web đổi thì
-  app có thể hỏng, và việc tự động hoá có thể không phù hợp điều khoản của Meta —
-  hãy đọc điều khoản trước khi phụ thuộc vào app.
-- **Windows trước.** Gói Linux x64 có trên trang Tải về ở dạng **thử nghiệm**: CI đóng gói
-  và mở thử, đã kiểm với một bản giả lập Muse, chưa kiểm đăng nhập Muse thật. Bản macOS
-  chưa được đóng gói.
-- **Không có tài khoản cloud.** Không đăng ký, không gửi số liệu về máy chủ riêng,
-  không thu phí định kỳ.
+Gặp lỗi hoặc có ý tưởng: [mở một issue](https://github.com/andrew-babo/muse4ai/issues/new/choose), tiếng Việt hay tiếng Anh đều được. Muốn góp sức: [CONTRIBUTING.md](../CONTRIBUTING.md) · [Quy tắc ứng xử](../CODE_OF_CONDUCT.md). Lỗi bảo mật, xin báo riêng: [SECURITY.md](../SECURITY.md).
 
 ## Giấy phép
 
-[MIT](../LICENSE) © 2026 Andrew Babo. Thông tin bên thứ ba: `desktop/LICENSES/`.
-
-Câu hỏi hoặc góp ý: [website](https://muse4ai.andrewbabo.com/vi) ·
-[hướng dẫn](https://muse4ai.andrewbabo.com/vi/docs) ·
-[thay đổi](https://muse4ai.andrewbabo.com/vi/changelog).
+[MIT](../LICENSE) © 2026 Andrew Babo. Ghi công bên thứ ba: `desktop/LICENSES/`. “Meta” và “Muse” là nhãn hiệu của chủ sở hữu tương ứng. Mascot là tranh minh hoạ tạo bằng AI; ảnh chụp màn hình là app thật với dữ liệu thử — [nguồn từng hình](assets/2.0/README.md).

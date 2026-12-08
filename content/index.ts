@@ -10,6 +10,7 @@ export * from "./pages";
 export * from "./inline";
 export * from "./routes";
 export * from "./search";
+export * from "./workforce";
 export { DOCS, doc } from "./docs";
 export { AGENTS, agent } from "./agents";
 export { USE_CASES, useCase } from "./usecases";

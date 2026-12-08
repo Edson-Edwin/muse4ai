@@ -171,6 +171,8 @@ export interface Agent {
   /** Why the agent is "later" (status = later). */
   laterReason?: L;
   config?: AgentConfig;
+  /** Connects by OAuth only: the agent has no field for a static key, so the page shows no key configuration. */
+  auth?: "oauth";
   deeplink?: "cursor" | "vscode" | "lmstudio";
   /** Supports Agent Skills (SKILL.md) per its official docs. */
   skills: boolean;

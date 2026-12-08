@@ -725,29 +725,46 @@ export const AGENT_LIST: Agent[] = [
     site: "https://chatgpt.com/",
     docsUrl: "https://developers.openai.com/api/docs/guides/custom-mcp-server",
     connection: ["public"],
-    status: "later",
+    status: "documented",
+    auth: "oauth",
     skills: false,
+    // Build 5.0: Muse4AI has offered OAuth since 2.1 (Build 4.0), which is the sign-in ChatGPT's connector flow accepts.
     summary: l(
-      "ChatGPT cannot yet accept Muse4AI's Bearer key in its custom connector flow, so this connection is listed for later.",
-      "ChatGPT hiện chưa cho nhập khoá Bearer của Muse4AI trong luồng connector tuỳ chỉnh, nên kết nối này được để lại cho sau.",
-    ),
-    laterReason: l(
-      "Custom connectors offer OAuth or no sign-in, without a field for Muse4AI's static Authorization header. Muse4AI's API key cannot be entered in that flow yet.",
-      "Connector tuỳ chỉnh cho chọn OAuth hoặc không đăng nhập, nhưng chưa có ô nhập header Authorization cố định của Muse4AI. Bạn chưa thể nhập khoá API theo cách này.",
+      "Connect ChatGPT to Muse4AI with OAuth: paste your public MCP address, then approve with the 6-digit code shown in the app. No API key.",
+      "Kết nối ChatGPT với Muse4AI bằng OAuth: dán địa chỉ MCP công khai rồi duyệt bằng mã 6 số hiện trong app. Không cần khoá API.",
     ),
     steps: [
+      remoteAccess,
       {
-        title: l("Why this connection is not available", "Vì sao chưa kết nối được"),
+        title: l("Add Muse4AI as a connector in ChatGPT", "Thêm Muse4AI làm connector trong ChatGPT"),
         body: l(
-          "Muse4AI requires an API key on every request. ChatGPT's documented connector flow cannot enter that key as a static Bearer header. No working configuration is provided here.",
-          "Muse4AI yêu cầu khoá API cho mọi yêu cầu. Luồng connector được mô tả của ChatGPT chưa cho nhập khoá này dưới dạng header Bearer cố định. Vì vậy, hướng dẫn không đưa cấu hình kết nối.",
+          "In ChatGPT, open the connector (app) settings and create a custom connector. Your plan may ask you to turn on developer mode first. Paste the HTTPS MCP address from the previous step and choose **OAuth** as the sign-in. Do not add a key or a header.",
+          "Trong ChatGPT, bạn mở phần cài đặt connector (app) rồi tạo một connector tuỳ chỉnh. Tuỳ gói, ChatGPT có thể yêu cầu bật chế độ nhà phát triển trước. Dán địa chỉ MCP dùng HTTPS ở bước trước và chọn kiểu đăng nhập **OAuth**. Không thêm khoá hay header nào.",
+        ),
+        code: { lang: "text", text: publicUrl },
+      },
+      {
+        title: l("Approve with the 6-digit code", "Duyệt bằng mã 6 số"),
+        body: l(
+          "A Muse4AI approval page opens with ChatGPT's name and the permissions it asks for. Type the 6-digit code shown in **Muse4AI › Settings › API & agent** and allow it. To let ChatGPT brief your AI employees, grant **Create and cancel**; see [Connect without a key (OAuth)](/docs/oauth).",
+          "Trang xác nhận của Muse4AI mở ra, ghi tên ChatGPT và các quyền được xin. Bạn gõ mã 6 số đang hiện trong **Muse4AI › Cài đặt › API & agent** rồi cho phép. Muốn ChatGPT giao việc cho nhân viên AI, hãy cấp quyền **Tạo và huỷ**; xem thêm [Kết nối không cần khoá (OAuth)](/docs/oauth).",
         ),
       },
+      check,
     ],
     notes: [
       l(
-        "Do not remove Muse4AI authentication or put your key in a URL to try to make this connector work.",
-        "Bạn không nên tắt xác thực Muse4AI hoặc đặt khoá trong URL để cố dùng connector này.",
+        "Muse4AI's OAuth sign-in is tested with a real Chromium browser. A full run from ChatGPT itself has not been completed yet, so this guide is marked as not yet tested.",
+        "Luồng đăng nhập OAuth của Muse4AI đã được kiểm bằng trình duyệt Chromium thật. Một lượt chạy trọn vẹn từ chính ChatGPT thì chưa hoàn tất, nên hướng dẫn này vẫn ghi là chưa kiểm.",
+      ),
+      l(
+        "Menu names and which plans can add custom connectors are decided by OpenAI and can change. Follow OpenAI's current guide if the screens differ.",
+        "Tên menu và gói nào được thêm connector tuỳ chỉnh do OpenAI quyết định và có thể thay đổi. Nếu màn hình khác, bạn làm theo hướng dẫn hiện hành của OpenAI.",
+      ),
+      tunnelNote,
+      l(
+        "ChatGPT has no field for Muse4AI's API key. Do not put a key in the URL; use OAuth as described here.",
+        "ChatGPT không có ô nhập khoá API của Muse4AI. Bạn không đặt khoá trong URL; hãy dùng OAuth như hướng dẫn này.",
       ),
     ],
   },

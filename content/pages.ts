@@ -17,22 +17,34 @@ export const STATIC_PAGES: StaticPage[] = [
     id: "home",
     path: "/",
     label: { en: "Home", vi: "Trang chủ" },
-    title: { en: "Muse4AI — Muse for AI Agents on Windows", vi: "Muse4AI — Muse cho AI Agent trên Windows" },
+    title: { en: "Muse4AI — One Founder. An Entire AI Workforce.", vi: "Muse4AI — Một nhà sáng lập. Cả một đội ngũ AI." },
     description: {
-      en: "Free Windows app that lets Claude Code, Codex, Cursor and other AI agents create images, short videos and answers with your own Muse account, over MCP or REST.",
-      vi: "Ứng dụng Windows miễn phí giúp Claude Code, Codex, Cursor và AI agent khác tạo ảnh, video ngắn, câu trả lời bằng tài khoản Muse của bạn qua MCP hoặc REST.",
+      en: "Free, open-source desktop app that turns each of your Muse accounts into a named AI employee with identity, memory and skills, managed by your AI agents.",
+      vi: "App máy tính miễn phí, mã nguồn mở, biến mỗi tài khoản Muse của bạn thành một nhân viên AI có danh tính, trí nhớ, kỹ năng, do AI agent của bạn quản lý.",
     },
     jsonLd: ["WebSite", "SoftwareApplication"],
+    ogImage: true,
+  },
+  {
+    id: "workforce",
+    path: "/workforce",
+    label: { en: "AI workforce", vi: "Đội ngũ AI" },
+    title: { en: "AI Workforce — Build a Team of AI Employees | Muse4AI", vi: "Đội ngũ AI — Tự xây đội nhân viên AI | Muse4AI" },
+    description: {
+      en: "What a Muse4AI employee is, how tasks and task codes work, what moves when you switch accounts, and how Claude, ChatGPT or Cursor manage the team.",
+      vi: "Nhân viên Muse4AI là gì, giao việc và mã việc ra sao, đổi tài khoản thì giữ được gì, và cách Claude, ChatGPT hay Cursor quản lý cả đội.",
+    },
+    jsonLd: ["BreadcrumbList"],
     ogImage: true,
   },
   {
     id: "features",
     path: "/features",
     label: { en: "Features", vi: "Tính năng" },
-    title: { en: "Features — Studio, Queue, Batches and Agents | Muse4AI", vi: "Tính năng — Studio, Hàng chờ, Hàng loạt, Agent | Muse4AI" },
+    title: { en: "Features — AI Employees, Tasks, Studio and Agents | Muse4AI", vi: "Tính năng — Nhân viên AI, việc, Studio, agent | Muse4AI" },
     description: {
-      en: "Everything Muse4AI does on your PC: Studio for images and videos, a visual Queue, Batches, a Library, several Muse accounts, and MCP plus REST for agents.",
-      vi: "Mọi thứ Muse4AI làm trên máy bạn: Studio tạo ảnh và video, Hàng chờ có hình, Hàng loạt, Thư viện, nhiều tài khoản Muse, cùng MCP và REST cho agent.",
+      en: "Everything Muse4AI does: AI employees with memory, tasks with codes, account switching, backups, Studio, a visual Queue, Batches, and MCP, REST and CLI.",
+      vi: "Mọi thứ Muse4AI làm: nhân viên AI có trí nhớ, việc có mã, đổi tài khoản, sao lưu, Studio, Hàng chờ có hình, Hàng loạt, cùng MCP, REST và dòng lệnh.",
     },
     jsonLd: ["BreadcrumbList"],
     ogImage: true,
@@ -43,8 +55,8 @@ export const STATIC_PAGES: StaticPage[] = [
     label: { en: "How it works", vi: "Cách hoạt động" },
     title: { en: "How Muse4AI Works — Agent, Your PC, Your Muse", vi: "Muse4AI hoạt động thế nào — Agent, máy bạn, Muse" },
     description: {
-      en: "A plain-language picture of the bridge: your AI agent sends a request, Muse4AI on your Windows PC runs it in your Muse account, and the file comes back to you.",
-      vi: "Giải thích dễ hiểu về cầu nối: AI agent gửi yêu cầu, Muse4AI trên máy Windows của bạn chạy bằng tài khoản Muse của bạn, rồi trả tệp kết quả về.",
+      en: "A plain-language picture: your AI agent sends a task or a request, Muse4AI on your computer runs it in your own Muse account, and the result comes back.",
+      vi: "Giải thích dễ hiểu: AI agent gửi một việc hay một yêu cầu, Muse4AI trên máy bạn chạy bằng tài khoản Muse của chính bạn, rồi trả kết quả về.",
     },
     jsonLd: ["BreadcrumbList"],
     ogImage: true,
@@ -95,7 +107,7 @@ export const STATIC_PAGES: StaticPage[] = [
       vi: "Phiên bản Muse4AI hiện tại, yêu cầu Windows, mã kiểm tra tệp, cách cài, cập nhật và gỡ ứng dụng mà vẫn giữ an toàn dữ liệu của bạn.",
     },
     jsonLd: ["SoftwareApplication", "BreadcrumbList"],
-    ogImage: false,
+    ogImage: true,
   },
   {
     id: "open-source",
@@ -108,7 +120,7 @@ export const STATIC_PAGES: StaticPage[] = [
     },
 
     jsonLd: ["BreadcrumbList"],
-    ogImage: false,
+    ogImage: true,
   },
   {
     id: "about",
@@ -120,7 +132,7 @@ export const STATIC_PAGES: StaticPage[] = [
       vi: "Muse4AI là dự án portfolio miễn phí, phi thương mại do Andrew Babo thiết kế và xây dựng. Vì sao có dự án này và nó được làm thế nào.",
     },
     jsonLd: ["Person", "BreadcrumbList"],
-    ogImage: false,
+    ogImage: true,
   },
   {
     id: "disclaimer",
@@ -132,7 +144,7 @@ export const STATIC_PAGES: StaticPage[] = [
       vi: "Muse4AI là ứng dụng độc lập, không liên kết và không được Meta hay hãng AI agent nào chứng thực. Điều đó có nghĩa gì với bạn và tài khoản Muse.",
     },
     jsonLd: ["BreadcrumbList"],
-    ogImage: false,
+    ogImage: true,
   },
   {
     id: "privacy",
@@ -144,7 +156,7 @@ export const STATIC_PAGES: StaticPage[] = [
       vi: "Website này không đặt cookie, không tải công cụ theo dõi. Ứng dụng Muse4AI giữ việc, tệp và khoá của bạn ngay trên máy Windows của bạn.",
     },
     jsonLd: ["BreadcrumbList"],
-    ogImage: false,
+    ogImage: true,
   },
   {
     id: "changelog",
@@ -156,7 +168,7 @@ export const STATIC_PAGES: StaticPage[] = [
       vi: "Ghi chú từng phiên bản Muse4AI bằng lời dễ hiểu: tính năng mới, lỗi đã sửa và những điều nên biết trước khi cập nhật.",
     },
     jsonLd: ["BreadcrumbList"],
-    ogImage: false,
+    ogImage: true,
   },
 ];
 

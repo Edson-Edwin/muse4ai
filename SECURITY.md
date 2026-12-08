@@ -32,3 +32,14 @@ verify a manual download too:
 ```powershell
 Get-FileHash .\muse4ai-setup-win-x64.exe -Algorithm SHA256
 ```
+
+```sh
+sha256sum muse4ai-linux-x64.tar.gz   # the experimental Linux build
+```
+
+## What stays on your computer
+
+Employee profiles, tasks, backups, the library, API keys and the request log are files on your disk. Muse4AI has no
+account of its own and sends no telemetry; the only request to its website is the version check above. Every agent
+gets its own key or connection with one of three permissions (`read`, `generate`, `staff`), and a key that only
+assigns tasks sees just the tasks it assigned. Give `staff` only to tools you trust as yourself.

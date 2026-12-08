@@ -11,13 +11,13 @@ export const DOCS_START: DocArticle[] = [
       vi: `${FACTS.productName} là gì?`,
     },
     summary: {
-      en: "Learn how Muse4AI connects your Windows PC, your Muse account, and AI agents, and what using it means for your usage limit.",
-      vi: "Tìm hiểu cách Muse4AI kết nối máy Windows, tài khoản Muse và AI agent, cùng những điều cần biết về hạn mức sử dụng.",
+      en: "What Muse4AI 2.0 is: AI employees on your own Muse accounts, plus images, videos and answers for you and your AI agents, and what that means for usage limits.",
+      vi: "Muse4AI 2.0 là gì: nhân viên AI trên chính tài khoản Muse của bạn, cùng ảnh, video và câu trả lời cho bạn và AI agent, kèm điều cần biết về hạn mức.",
     },
     before: [
       {
-        en: "Have access to a Windows PC.",
-        vi: "Bạn có máy tính Windows để sử dụng app.",
+        en: "Have access to a Windows PC. A Linux build also exists and is experimental.",
+        vi: "Bạn có máy tính Windows để sử dụng app. Có thêm bản Linux, hiện là bản thử nghiệm.",
       },
       {
         en: "Have your own Muse account if you want to create results.",
@@ -27,18 +27,29 @@ export const DOCS_START: DocArticle[] = [
     steps: [
       {
         title: {
-          en: "1. Understand the bridge",
-          vi: "1. Hiểu vai trò cầu nối",
+          en: "1. Understand what the app does",
+          vi: "1. Hiểu app làm gì",
         },
         body: {
-          en: `${FACTS.productName} is a free Windows app that runs on your PC and works with your own Muse account. You can send requests in Studio or let AI agents send them through MCP or REST.\n\nIt is not a new AI model and is not affiliated with Meta. Creating images and videos uses your Muse account's usage limit; the app itself is free.`,
-          vi: `${FACTS.productName} là app Windows miễn phí, chạy trên máy của bạn và dùng tài khoản Muse của bạn. Bạn có thể gửi yêu cầu trong Studio hoặc để AI agent gửi qua MCP hay REST.\n\nĐây không phải mô hình AI mới và không có liên kết với Meta. App miễn phí, nhưng việc tạo ảnh và video vẫn dùng hạn mức của tài khoản Muse của bạn.`,
+          en: `${FACTS.productName} is a free, open-source desktop app that runs on your computer and works with your own Muse accounts. It does two jobs. It turns each account into a named AI employee with its own identity, memory and skills, which you brief with tasks. And it lets you or your AI agents make images, short videos and answers with Muse, through Studio, MCP or REST.\n\nIt is not a new AI model and is not affiliated with Meta: Muse does the thinking under your account. The app itself is free; images, videos and every answer an employee gives use your Muse account's usage limit.`,
+          vi: `${FACTS.productName} là app máy tính miễn phí, mã nguồn mở, chạy trên máy của bạn và dùng các tài khoản Muse của chính bạn. App làm hai việc. Một là biến mỗi tài khoản thành một nhân viên AI có tên, có danh tính, trí nhớ và kỹ năng riêng để bạn giao việc. Hai là để bạn hoặc AI agent tạo ảnh, video ngắn và câu trả lời bằng Muse, qua Studio, MCP hay REST.\n\nĐây không phải mô hình AI mới và không có liên kết với Meta: phần suy nghĩ do Muse đảm nhận bằng tài khoản của bạn. App miễn phí; ảnh, video và mỗi câu trả lời của nhân viên đều dùng hạn mức của tài khoản Muse.`,
         },
       },
       {
         title: {
-          en: "2. See where work is tracked",
-          vi: "2. Xem nơi theo dõi công việc",
+          en: "2. Meet the AI employees",
+          vi: "2. Làm quen với nhân viên AI",
+        },
+        body: {
+          en: "An employee is a lasting profile — Identity, Soul, Memory and skills — that works on one of your Muse accounts at a time. You give it work in plain words; each piece of work gets a task code, and the answer and any returned files are saved with it. When an account is signed out, you can move the employee to another of your Muse accounts and keep its profile; old conversations and the usage limit stay with the old account.\n\nRead [Muse employees](/docs/employees), then [tasks and task codes](/docs/tasks-and-codes) and [switching the account](/docs/switch-account).",
+          vi: "Nhân viên là một hồ sơ bền — Danh tính, Linh hồn, Trí nhớ và kỹ năng — làm việc trên một tài khoản Muse của bạn tại một thời điểm. Bạn giao việc bằng lời thường; mỗi việc có một mã việc, câu trả lời và các tệp trả về được lưu cùng việc đó. Khi một tài khoản bị đăng xuất, bạn chuyển nhân viên sang một tài khoản Muse khác của mình và giữ nguyên hồ sơ; hội thoại cũ và hạn mức ở lại tài khoản cũ.\n\nHãy đọc [nhân viên Muse](/docs/employees), rồi [việc và mã việc](/docs/tasks-and-codes) và [đổi tài khoản](/docs/switch-account).",
+        },
+        shot: "employees-team",
+      },
+      {
+        title: {
+          en: "3. See where work is tracked",
+          vi: "3. Xem nơi theo dõi công việc",
         },
         body: {
           en: "Queue brings jobs together so you can follow their status and open their results. Finished files appear in Library and are saved on your PC.",
@@ -48,18 +59,18 @@ export const DOCS_START: DocArticle[] = [
       },
       {
         title: {
-          en: "3. Choose your starting point",
-          vi: "3. Chọn cách bắt đầu",
+          en: "4. Choose your starting point",
+          vi: "4. Chọn cách bắt đầu",
         },
         body: {
-          en: "Start with [installation](/docs/install), then [add a Muse account](/docs/add-muse-account). You can try Studio before following [Connect an agent](/docs/connect-overview). Agent access needs an API key.",
-          vi: "Bắt đầu bằng [cài đặt](/docs/install), rồi [thêm tài khoản Muse](/docs/add-muse-account). Bạn có thể thử Studio trước khi xem [kết nối agent](/docs/connect-overview). Agent cần khoá API để truy cập.",
+          en: "Start with [installation](/docs/install), then [add a Muse account](/docs/add-muse-account). You can try Studio before following [Connect an agent](/docs/connect-overview). Agent access needs an API key. To build a team, continue with [Muse employees](/docs/employees).",
+          vi: "Bắt đầu bằng [cài đặt](/docs/install), rồi [thêm tài khoản Muse](/docs/add-muse-account). Bạn có thể thử Studio trước khi xem [kết nối agent](/docs/connect-overview). Agent cần khoá API để truy cập. Muốn dựng đội ngũ, hãy xem tiếp [nhân viên Muse](/docs/employees).",
         },
       },
     ],
     success: {
-      en: "You know which account supplies the results, where the files are saved, and whether to start in Studio or connect an agent.",
-      vi: "Bạn biết kết quả được tạo bằng tài khoản nào, tệp lưu ở đâu và nên bắt đầu trong Studio hay kết nối agent.",
+      en: "You know which account supplies the results, what an AI employee is, where the files are saved, and whether to start in Studio, create an employee or connect an agent.",
+      vi: "Bạn biết kết quả được tạo bằng tài khoản nào, nhân viên AI là gì, tệp lưu ở đâu và nên bắt đầu trong Studio, tạo nhân viên hay kết nối agent.",
     },
     troubleshoot: [
       {

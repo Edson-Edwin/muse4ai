@@ -20,6 +20,7 @@ import {
   agentProblems,
   brandProblems,
   contentRoot,
+  REQUIRED_STATEMENTS,
   docTemplateProblems,
   forbiddenClaims,
   linkProblems,
@@ -31,6 +32,7 @@ import {
   useCaseProblems,
 } from "./validate";
 import { SKILL_FILES, unzipStore, zipStore } from "./zip";
+import { CLI_COMMAND_COUNT, HOME2, MCP_TOOL_COUNT, MESSAGE, STAFF_TOOL_COUNT, WORKFORCE } from "./workforce";
 import { parseInline, withTerms } from "./inline";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -62,6 +64,58 @@ describe("content: translations and claims", () => {
     const skill = SKILL_FILES.map((f) => ({ path: f, text: readFileSync(path.join(ROOT, "agent-kit", f), "utf8") }));
     expect(secretProblems([...strings(contentRoot()), ...skill])).toEqual([]);
     expect(secretProblems([{ path: "t", text: "key msk_1Ydqrwjd_xfPkRGy and 10.0.0.5" }])).toHaveLength(2);
+  });
+});
+
+describe("Build 5.0 messaging (spec.md AC-MSG)", () => {
+  /** Rule 2 of the spec: four statements every 2.0 landing surface must carry, in both languages. */
+  const REQUIRED = REQUIRED_STATEMENTS;
+  const text = (root: unknown, locale: "en" | "vi") =>
+    strings(root)
+      .filter((x) => x.path.endsWith(`.${locale}`))
+      .map((x) => x.text)
+      .join("\n");
+
+  it("AC-MSG-02 the home page and the AI workforce page carry the four required statements in both languages", () => {
+    const surfaces = { home: { HOME, HOME2 }, workforce: WORKFORCE };
+    for (const [name, root] of Object.entries(surfaces)) {
+      for (const locale of ["en", "vi"] as const) {
+        const all = text(root, locale);
+        expect(all.length, `${name}.${locale} has copy`).toBeGreaterThan(500);
+        for (const r of REQUIRED) expect(r[locale].test(all), `${name}.${locale}: ${r.name}`).toBe(true);
+      }
+    }
+    expect(HOME2.h1).toBe(MESSAGE.promise);
+  });
+
+  it("AC-MSG-02 removing the Meta line from a surface is caught", () => {
+    const broken = { a: { en: "Muse4AI is in public beta. It works with your own Muse account. The Linux build is experimental.", vi: "x" } };
+    expect(REQUIRED.filter((r) => !r.en.test(text(broken, "en"))).map((r) => r.name)).toEqual(["independent of Meta"]);
+  });
+
+  it("AC-MSG-03 tool, command and task counts come from FACTS, and no page states another number", () => {
+    expect(STAFF_TOOL_COUNT).toBe(new Set(FACTS.staff.operations.map((o) => o.tool).filter(Boolean)).size);
+    expect(MCP_TOOL_COUNT).toBe(FACTS.mcpTools.length + STAFF_TOOL_COUNT);
+    expect(CLI_COMMAND_COUNT).toBe(FACTS.staff.cliCommands.length);
+
+    const toolCounts = new Set([FACTS.mcpTools.length, STAFF_TOOL_COUNT, MCP_TOOL_COUNT]);
+    const wrong: string[] = [];
+    for (const { path: at, text: t } of strings(contentRoot())) {
+      if (/\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) MCP tools\b/i.test(t) || /(hai|ba|bốn|năm|sáu|bảy|tám|chín|mười) công cụ MCP/i.test(t)) wrong.push(`${at}: spells out an MCP tool count`);
+      for (const m of t.matchAll(/\b(\d+)\s+(?:more\s+|other\s+)?MCP tools\b|(?:thêm\s+)?(\d+)\s+công cụ MCP/gi)) {
+        const n = Number(m[1] ?? m[2]);
+        if (!toolCounts.has(n)) wrong.push(`${at}: "${m[0]}" is not ${[...toolCounts].join(", ")}`);
+      }
+      for (const m of t.matchAll(/\bup to (\d+) tasks\b|tới (\d+) việc cùng/gi)) {
+        const n = Number(m[1] ?? m[2]);
+        if (n !== FACTS.staff.concurrentMax) wrong.push(`${at}: "${m[0]}" is not ${FACTS.staff.concurrentMax}`);
+      }
+      for (const m of t.matchAll(/\b(\d+) commands\b|(\d+) lệnh\b/gi)) {
+        const n = Number(m[1] ?? m[2]);
+        if (n !== CLI_COMMAND_COUNT) wrong.push(`${at}: "${m[0]}" is not ${CLI_COMMAND_COUNT}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });
 
@@ -140,10 +194,15 @@ describe("content: agents", () => {
     expect(brandProblems()).toEqual([]);
   });
 
-  it("ChatGPT is listed as later with a reason and no configuration", () => {
+  // Build 5.0: ChatGPT takes no static key, so it connects by OAuth only and stays "not yet tested" until a full ChatGPT run exists.
+  it("ChatGPT connects by OAuth only: a setup guide with no key configuration, labelled as not yet tested", () => {
     const c = AGENTS.find((a) => a.slug === "chatgpt");
-    expect(c?.status).toBe("later");
+    expect(c?.auth).toBe("oauth");
     expect(c?.config).toBeUndefined();
+    expect(c?.status).toBe("documented");
+    expect(c?.evidence).toBeUndefined();
+    expect(c?.notes.some((n) => /not yet tested/.test(n.en))).toBe(true);
+    expect(JSON.stringify(c)).not.toMatch(/Bearer|msk_/);
   });
 
   it("AC-WEB-AG-04 every config parses in its own format and carries the placeholder key", () => {
@@ -319,14 +378,18 @@ describe("share images (AC-WEB-SEO-06)", () => {
     return null;
   };
 
-  it("home, hubs, every agent page and every use case have a share image in both languages", () => {
+  it("home, hubs, every guide, every agent page and every use case have a share image in both languages", () => {
     const ids = [
+      // Build 5.0 AC-SEO-02: every guide article is shared with its own picture.
+      ...DOCS.map((d) => `doc-${d.slug}`),
       ...STATIC_PAGES.filter((p) => p.ogImage).map((p) => `page-${p.id}`),
       ...AGENTS.filter((a) => a.status !== "hidden").map((a) => `agent-${a.slug}`),
       ...USE_CASES.map((u) => `usecase-${u.slug}`),
     ];
     const missing = ids.flatMap((id) => (["en", "vi"] as const).map((l) => `${id}.${l}`)).filter((k) => !OG_IMAGES.includes(k));
     expect(missing).toEqual([]);
+    // Build 5.0: no static page is left to the host's generic preview picture.
+    expect(STATIC_PAGES.filter((p) => !p.ogImage).map((p) => p.id)).toEqual([]);
   });
 
   it("every listed share image is a 1200×630 JPEG of at most 300 KB", () => {
